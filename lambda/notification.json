@@ -1,0 +1,38 @@
+{
+  "LambdaFunctionConfigurations": [
+    {
+      "Id": "profile-pic-events",
+      "LambdaFunctionArn": "arn:aws:lambda:us-east-1:000000000000:function:aws-s3-presigned-url-route-social-app",
+      "Events": [
+        "s3:ObjectCreated:*"
+      ],
+      "Filter": {
+        "Key": {
+          "FilterRules": [
+            {
+              "Name": "prefix",
+              "Value": "users/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Id": "post-attachment-events",
+      "LambdaFunctionArn": "arn:aws:lambda:us-east-1:000000000000:function:aws-s3-presigned-url-route-social-app",
+      "Events": [
+        "s3:ObjectCreated:*"
+      ],
+      "Filter": {
+        "Key": {
+          "FilterRules": [
+            {
+              "Name": "prefix",
+              "Value": "posts/"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

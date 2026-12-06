@@ -1,0 +1,14 @@
+import { model, Schema } from "mongoose";
+import { IFriendList } from "../interface";
+
+const schema = new Schema<IFriendList>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    friendId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  {
+    timestamps: { createdAt: true, updatedAt: false },
+  },
+);
+
+export const FriendListModel = model<IFriendList>("FriendList", schema);

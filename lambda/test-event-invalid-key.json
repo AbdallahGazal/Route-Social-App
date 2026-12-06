@@ -1,0 +1,14 @@
+{
+  "Records": [
+    {
+      "eventVersion": "2.0",
+      "eventSource": "aws:s3",
+      "awsRegion": "us-east-1",
+      "eventName": "s3:ObjectCreated:Put",
+      "s3": {
+        "bucket": { "name": "aws-s3-route-social-app" },
+        "object": { "key": "other/not-an-objectid/file.png" }
+      }
+    }
+  ]
+}

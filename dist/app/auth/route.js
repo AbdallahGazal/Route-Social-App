@@ -1,0 +1,23 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const container_1 = __importDefault(require("../../lib/di/container"));
+const tokens_1 = require("../../lib/di/tokens");
+const validate_1 = require("../../lib/validation/validate");
+const dto_1 = require("./dto");
+const authRouter = (0, express_1.Router)();
+const authController = container_1.default.resolve(tokens_1.TOKENS.AuthController);
+authRouter.post("/register", (0, validate_1.validate)(dto_1.RegisterSchema), authController.register);
+authRouter.post("/login", (0, validate_1.validate)(dto_1.LoginSchema), authController.login);
+authRouter.post("/verify-account", (0, validate_1.validate)(dto_1.VerifyAccountSchema), authController.verifyAccount);
+authRouter.post("/send-otp", (0, validate_1.validate)(dto_1.SendOtpSchema), authController.sendOtp);
+authRouter.post("/reset-password", (0, validate_1.validate)(dto_1.ResetPasswordSchema), authController.resetPassword);
+authRouter.post("/login-with-google", (0, validate_1.validate)(dto_1.LoginWithGoogleSchema), authController.loginWithGoogle);
+authRouter.post("/refresh-token", authController.refreshToken);
+authRouter.post("/enable-2-step-verification", (0, validate_1.validate)(dto_1.SendOtpSchema), authController.enable2StepVerification);
+authRouter.post("/verify-2-step-activation", (0, validate_1.validate)(dto_1.TwoStepSchema), authController.verify2StepActivation);
+authRouter.post("/verify-2-step-login", (0, validate_1.validate)(dto_1.TwoStepSchema), authController.verify2StepLogin);
+exports.default = authRouter;
