@@ -16,11 +16,13 @@ Goal: implement the Post flow (create / read / update / soft-delete) following t
 > Validation update (2026-12-05 #3): runtime validation **complete and passing** — Validation items 2–5 and follow-up Validation items 2–5 are all checked, run via `scripts/smoke-test.mjs` against live Mongo/Redis/localstack (73/74 checks pass; the single "failure" is the deliberate probe of the pre-existing `refreshTokenFn` claim bug — see Out of scope). Two bugs were found **and fixed** during validation:
 > 1. **Express 5 `req.query` is a getter-only accessor** — the `validate` middleware's plain assignment threw `TypeError: Cannot set property query ... which has only a getter` and 500'd every route with a query schema (list endpoints, `?limit=500` cases, comment reads). Fixed by redefining the property with `Object.defineProperty`. The earlier note "Verified Express 5 allows req.query assignment at runtime" was wrong.
 > 2. **Lambda cap filter off-by-one** — `"attachments.10": { $exists: false }` matches with ≤ 10 items, so the 11th object was still pushed (verified live: 11 attachments). Fixed to `"attachments.9"` + atomic `$push { $each, $slice: 10 }` race guard, then redeployed to localstack (`lambda/` sources had been removed from disk after the first deploy — recreated, zipped via tar, `update-function-code`, `update-function-configuration --timeout 15`, re-applied `notification.json`). Cap re-verified: 10 objects → length 10, 11th ignored.
+>
+> Scope update (2026-12-06): added `GET /post/me` to meet the assignment requirement to retrieve posts created by the logged-in user. It uses the authenticated ID (no client-supplied user ID), existing pagination and per-user cache. Build/runtime verification status is recorded in the endpoint follow-up below.
 
 ## Decisions
 
 1. **Soft delete**: `DELETE /post/:id` sets `isDeleted: true` (matches db-design). `AbstractRepository.delete` (hard delete) stays unused.
-2. **Attachments (phase 1)**: array of S3 URL strings on the create/update DTOs (FE uploads via the existing presigned-url endpoint, then passes the final URLs). No multer on post routes.
+2. **Attachments**: post attachments are added only through the presigned S3 upload flow after creating the post. Create/update DTOs do not accept attachment URLs; the S3 event Lambda appends uploaded object URLs to the post.
 3. **Ownership**: only the post author may update/delete → `403` AppError otherwise.
 4. **Constraints**: `allowComments` in Post disables the ability of users to comment (default is true).
 5. **Indexing**: index for listing `({ userId: 1, createdAt: -1 }, { isDeleted: 1, createdAt: -1 })` on the Post schema.
@@ -81,7 +83,7 @@ Goal: implement the Post flow (create / read / update / soft-delete) following t
 
 ## Todo — Follow-up: presigned URLs for post attachments (post-first flow)
 
-Flow: create post → `POST /post/:id/attachments/presigned-url` per file → FE PUTs the file to S3 → S3 `ObjectCreated` event → lambda `$push`es the final URL into `attachments`. No PATCH needed; `attachments` on the create/update DTOs stays for compatibility.
+Flow: create post → `POST /post/:id/attachments/presigned-url` per file → FE PUTs the file to S3 → S3 `ObjectCreated` event → lambda `$push`es the final URL into `attachments`. No PATCH needed; attachment URLs are not accepted on create/update DTOs.
 
 - [x] 22. `src/app/post/dto/presigned-attachment.dto.ts` — `PresignedAttachmentSchema`: `fileName` (1–200 chars, no `/`, `\`, or `..`), `contentType` allowlist (`image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`); export inferred type; add to the `dto/index.ts` barrel.
 - [x] 23. `src/app/post/service/post.service.ts` — `generateAttachmentPresignedUrl(postId, userId, dto)`: `postRepository.findById` (filters `isDeleted`) → `postNotExist`; author check via `getAuthorId` → `notPostOwner`; `cloudProvider.generatePresignedUrl({ mimetype: dto.contentType, originalname: dto.fileName }, `posts/${postId}`)` → return `{ url }`. Cloud provider injected via `@inject(TOKENS.CloudProvider)` (proper DI — not a direct singleton import like `UserService` does today).
@@ -129,11 +131,22 @@ Flow: create post → `POST /post/:id/attachments/presigned-url` per file → FE
 - [x] 3. Per-user cache keys: two different users reading the same feed URL each get their own entry (first read MISS, second HIT — no cross-user leak), and writes still invalidate via the shared prefix. ✔ (vfu#3a–3d incl. direct Redis key existence checks and "cached bodies differ per user"; prefix invalidation re-proven by the older fu#2e/fu#2f checks which still pass)
 - [x] 4. `GET /post/:id` of a private author's post → 403 for strangers / 200 for friends; of a blocked author's post → 403. ✔ (vfu#4a–4e)
 
+## Todo — follow-up: logged-in user's posts endpoint (assignment requirement)
+
+Requirement: "Get All Posts" retrieves posts created by the logged-in user. Keep the existing `GET /post` visibility-filtered feed behavior; add a dedicated endpoint so this requirement is explicit and does not change existing clients.
+
+- [x] 35. `GET /post/me` route — require `authGuard`, apply the existing `PostQuerySchema` pagination validation and `withCache(60, { varyByUser: true })`; declare before `GET /:id` so `me` is not treated as an ObjectId.
+- [x] 36. Controller — use `req.user.id` and validated pagination; return `{ message, success, data }` consistently with other post endpoints.
+- [x] 37. Service — add `getMyPosts(userId, query)` which defensively caps the limit at 50 and delegates to `PostRepository.findByAuthor`; do not accept an author ID from the request.
+- [x] 38. Repository — reuse existing `findByAuthor`, which filters soft-deleted posts, sorts newest first, paginates, counts results, and populates author fields. No repository changes required.
+- [x] 39. Build verification — `npx tsc --noEmit` completes with no TypeScript errors.
+- [x] 40. Runtime smoke test — verified `GET /post/me` returns only the authenticated user's posts, honors pagination, excludes soft-deleted posts, rejects unauthenticated requests, and uses the existing per-user cache variation. ✔ Done (2026-12-10; full `scripts/smoke-test.mjs` run: 120/120 checks pass).
+
 ## Out of scope / follow-ups
 
 - Share post, reaction module and its `reactionsCount` maintenance on Post, automated tests, refresh-token rotation/revocation store.
 - Comment module now has its own plan: `docs/AIPlans/comment-plan.md` (includes `commentsCount` maintenance + post cache invalidation hooks).
-- Attachment validation on the create/update DTOs still only checks URL shape (the presigned flow validates `contentType` at URL generation time; direct URL submissions remain unchecked).
+- Direct attachment URL submission is not supported by the post create/update DTOs; files must use the presigned upload flow.
 - Known issue: `jwt.verify` failure in `refreshTokenFn` throws non-operational errors → 500 "Something went wrong" instead of 401; wrap in `AppError` when convenient.
 - Known issue (confirmed by the validation run, not fixed): `refreshTokenFn` re-signs from `payload.sub` / `payload.userName`, but login-issued tokens carry `{ id, name }` claims — the refreshed access token contains **no `id`**, so it passes `authGuard` on read routes but any write route using `req.user.id` gets `undefined` (500s). Fix: sign `{ id: payload.id, name: payload.name }`.
 - Observation: the login rate limiter never triggers — `Number(cachedAttempt) ?? 5` evaluates `Number(null)` = 0 (not nullish) so the counter starts at 0 and decrements below it; only the exact string "0" throws 429. Intended logic was `Number(cachedAttempt ?? 5)`.

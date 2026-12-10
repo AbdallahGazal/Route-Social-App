@@ -256,6 +256,12 @@ async function main() {
     noToken.status === 403 && noToken.json?.message === "no token provided",
     `status=${noToken.status} body=${brief(noToken.json)}`,
   );
+  const noTokenMyPosts = await req("GET", "/post/me");
+  check(
+    "assignment POST: GET /post/me without token → 403",
+    noTokenMyPosts.status === 403 && noTokenMyPosts.json?.message === "no token provided",
+    `status=${noTokenMyPosts.status} body=${brief(noTokenMyPosts.json)}`,
+  );
 
   // ---------------------------------------------------------- POST CRUD
   section("POST CRUD (post#2.2, post#2.4)");
@@ -390,8 +396,10 @@ async function main() {
     body: { content: "ok", attachments: ["not-a-url"] },
   });
   check(
-    "post#4c POST /post attachments:['not-a-url'] → 422",
-    badAttachment.status === 422 && Array.isArray(badAttachment.json?.errors),
+    "post#4c POST /post ignores legacy attachments input (DTO no longer accepts attachments)",
+    badAttachment.status === 201 &&
+      Array.isArray(badAttachment.json?.data?.attachments) &&
+      badAttachment.json.data.attachments.length === 0,
     `status=${badAttachment.status} body=${brief(badAttachment.json)}`,
   );
   const badId = await req("GET", `/post/abc`, { jar: A.jar });
@@ -477,6 +485,36 @@ async function main() {
       commentList.json?.data?.items?.[0]?.content === "top two" &&
       typeof commentList.json?.data?.items?.[0]?.userId?.userName === "string",
     `status=${commentList.status} body=${brief(commentList.json)}`,
+  );
+
+  const myPosts = await req("GET", "/post/me?page=1&limit=50", { jar: A.jar });
+  check(
+    "assignment POST: GET /post/me returns A's posts only, excluding B's and soft-deleted posts",
+    myPosts.status === 200 &&
+      myPosts.json?.data?.items?.some((p) => p._id === postIds.PC) &&
+      !myPosts.json?.data?.items?.some((p) => p._id === postIds.PB || p._id === postIds.P1),
+    `status=${myPosts.status} items=${brief(myPosts.json?.data?.items?.map((p) => p._id))}`,
+  );
+  const myPostsPage = await req("GET", "/post/me?page=1&limit=1", { jar: A.jar });
+  check(
+    "assignment POST: GET /post/me pagination respects limit and total",
+    myPostsPage.status === 200 &&
+      myPostsPage.json?.data?.items?.length <= 1 &&
+      myPostsPage.json?.data?.total >= myPostsPage.json?.data?.items?.length,
+    `status=${myPostsPage.status} data=${brief(myPostsPage.json?.data)}`,
+  );
+
+  const singleComment = await req("GET", `/comment/${c1Id}`, { jar: A.jar });
+  check(
+    "assignment COMMENT: GET /comment/:id returns the requested comment",
+    singleComment.status === 200 && singleComment.json?.data?._id === c1Id,
+    `status=${singleComment.status} body=${brief(singleComment.json)}`,
+  );
+  const missingSingleComment = await req("GET", `/comment/${"0".repeat(24)}`, { jar: A.jar });
+  check(
+    "assignment COMMENT: GET /comment/:id for missing comment → 404",
+    missingSingleComment.status === 404 && missingSingleComment.json?.message === "Comment not found",
+    `status=${missingSingleComment.status} body=${brief(missingSingleComment.json)}`,
   );
 
   const r1 = await req("POST", "/comment", {
@@ -575,6 +613,22 @@ async function main() {
     "cmt#2.5d Post.commentsCount drops by 3 (total deleted) → 1",
     postAfterCascade.json?.data?.commentsCount === 1,
     `commentsCount=${postAfterCascade.json?.data?.commentsCount}`,
+  );
+
+  const postOwnerComment = await req("POST", "/comment", {
+    jar: B.jar,
+    body: { postId: postIds.PC, content: "comment for post-owner delete" },
+  });
+  const postOwnerCommentId = postOwnerComment.json?.data?._id;
+  const postOwnerDelete = await req("DELETE", `/comment/${postOwnerCommentId}`, { jar: A.jar });
+  const postOwnerDeletedFetch = await req("GET", `/comment/${postOwnerCommentId}`, { jar: A.jar });
+  const postOwnerCount = await req("GET", `/post/${postIds.PC}?_bust=${Date.now()}`, { jar: A.jar });
+  check(
+    "assignment COMMENT: post author can delete another user's comment",
+    postOwnerComment.status === 201 && postOwnerDelete.status === 200 &&
+      postOwnerDeletedFetch.status === 404 &&
+      postOwnerCount.json?.data?.commentsCount === 1,
+    `create=${postOwnerComment.status} delete=${postOwnerDelete.status} fetch=${postOwnerDeletedFetch.status} commentsCount=${postOwnerCount.json?.data?.commentsCount}`,
   );
 
   // ---------------------------------------------------------- allowComments / soft-deleted post
@@ -949,14 +1003,33 @@ async function main() {
   await req("POST", "/comment", { jar: B.jar, body: { postId: postIds.TP, content: "B says" } });
   await req("POST", "/comment", { jar: A.jar, body: { postId: postIds.TP, content: "A says" } });
   check("setup: K, B, A comment on T's post → 201", kcRes.status === 201, `status=${kcRes.status}`);
+  const blockedSingleComment = await req("GET", `/comment/${kcId}`, { jar: A.jar });
+  check(
+    "assignment COMMENT: single-comment endpoint denies access to blocked author's comment",
+    blockedSingleComment.status === 403 && blockedSingleComment.json?.message === "One of the users has blocked the other.",
+    `status=${blockedSingleComment.status} body=${brief(blockedSingleComment.json)}`,
+  );
+  const unrelatedDelete = await req("DELETE", `/comment/${kcId}`, { jar: A.jar });
+  check(
+    "assignment COMMENT: unrelated user (neither commenter nor post author) cannot delete comment",
+    unrelatedDelete.status === 403 && unrelatedDelete.json?.message === "You are not allowed to modify this comment",
+    `status=${unrelatedDelete.status} body=${brief(unrelatedDelete.json)}`,
+  );
 
   // thread on P's private post: P (self) + FR (friend); S is expected to 403
   const pcSelf = await req("POST", "/comment", { jar: P.jar, body: { postId: postIds.PP, content: "P own" } });
+  const pcSelfId = pcSelf.json?.data?._id;
   const pcFriend = await req("POST", "/comment", { jar: FR.jar, body: { postId: postIds.PP, content: "FR friend" } });
   check(
     "setup: P comments own private post + FR (friend) comments → 201",
     pcSelf.status === 201 && pcFriend.status === 201,
     `P=${pcSelf.status} FR=${pcFriend.status}`,
+  );
+  const privateSingleComment = await req("GET", `/comment/${pcSelfId}`, { jar: S.jar });
+  check(
+    "assignment COMMENT: single-comment endpoint enforces private post visibility",
+    privateSingleComment.status === 403 && privateSingleComment.json?.message === "This profile is private. Only friends can view their posts.",
+    `status=${privateSingleComment.status} body=${brief(privateSingleComment.json)}`,
   );
 
   // ---------------------------------------------------------- user-posts matrix

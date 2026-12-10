@@ -105,6 +105,12 @@ export class PostService {
     );
   };
 
+  // posts authored by the authenticated user (GET /post/me)
+  getMyPosts = async (userId: string, { page, limit }: PostQueryDto) => {
+    const safeLimit = Math.min(limit, 50);
+    return await this.postRepository.findByAuthor(userId, page, safeLimit);
+  };
+
   // post-first attachment flow: FE PUTs the file to S3 with this URL, then the
   // lambda pushes the final URL into the post's attachments array
   generateAttachmentPresignedUrl = async (

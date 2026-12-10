@@ -1,9 +1,6 @@
 import {
   GraphQLID,
   GraphQLObjectType,
-  GraphQLString,
-  GraphQLInt,
-  GraphQLBoolean,
   GraphQLSchema,
   GraphQLNonNull,
 } from "graphql";

@@ -101,6 +101,22 @@ export class PostController {
     }
   };
 
+  getMyPosts = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.postService.getMyPosts(
+        req.user?.id as string,
+        req.query as unknown as PostQueryDto,
+      );
+      res.status(200).json({
+        message: "Your posts fetched successfully",
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   generateAttachmentPresignedUrl = async (
     req: Request,
     res: Response,

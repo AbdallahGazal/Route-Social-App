@@ -92,4 +92,20 @@ export class CommentController {
       next(error);
     }
   };
+
+  getComment = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const comment = await this.commentService.getSingleComment(
+        req.params.id as string,
+        req.user?.id as string,
+      );
+      res.status(200).json({
+        message: "Comment fetched successfully",
+        success: true,
+        data: comment,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
 }

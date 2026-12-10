@@ -39,6 +39,13 @@ commentRouter.get(
   commentController.getReplies,
 );
 
+commentRouter.get(
+  "/:id",
+  authGuard,
+  validate({ params: CommentIdParamsSchema }),
+  commentController.getComment,
+);
+
 commentRouter.patch(
   "/:id",
   authGuard,

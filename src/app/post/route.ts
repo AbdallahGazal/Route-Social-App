@@ -51,6 +51,16 @@ postRouter.get(
   postController.getUserPosts,
 );
 
+// Current user's own posts; declared before GET /:id so "me" isn't parsed as
+// a post id. The cache varies by authenticated user to prevent cross-user data.
+postRouter.get(
+  "/me",
+  authGuard,
+  withCache(60, { varyByUser: true }),
+  validate({ query: PostQuerySchema }),
+  postController.getMyPosts,
+);
+
 postRouter.get(
   "/:id",
   authGuard,

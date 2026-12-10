@@ -19,7 +19,7 @@
 - id
 - content
 - userId
-- attachments Attachment[]
+- attachments string[]
 - commentsCount
 - reactionsCount
 - allowComments (boolean)

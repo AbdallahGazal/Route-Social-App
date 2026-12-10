@@ -101,11 +101,54 @@ export class CommentService {
 
   remove = async (commentId: string, userId: string): Promise<void> => {
     const comment = await this.getComment(commentId);
-    if (this.getAuthorId(comment) !== userId) throw notCommentOwner;
     const postId = this.getPostId(comment) as string;
+    const commentAuthorId = this.getAuthorId(comment);
+
+    // Both the comment author and the author of its post may remove it.
+    if (commentAuthorId !== userId) {
+      const post = await this.postRepository.findById(postId);
+      if (!post || this.getPostAuthorId(post) !== userId) {
+        throw notCommentOwner;
+      }
+    }
+
     const deletedTotal = await this.commentRepository.deleteCascade(commentId);
     await this.postRepository.updateCommentsCount(postId, -deletedTotal);
     await this.invalidatePostCache();
+  };
+
+  getSingleComment = async (
+    commentId: string,
+    requesterId: string,
+  ): Promise<TCommentDoc> => {
+    const comment = await this.getComment(commentId);
+
+    // Apply the same restrictions as the replies endpoint: comments by a
+    // blocked user are not visible, and the parent post must be visible too.
+    const commentAuthorId = this.getAuthorId(comment);
+    if (
+      commentAuthorId !== requesterId &&
+      (await this.userService.isBlockedEitherDirection(
+        requesterId,
+        commentAuthorId as string,
+      ))
+    ) {
+      throw userBlocked;
+    }
+
+    const post = await this.postRepository.findById(
+      this.getPostId(comment) as string,
+    );
+    if (!post) throw postNotExist;
+    const postAuthorId = this.getPostAuthorId(post);
+    if (postAuthorId !== requesterId) {
+      await this.userService.assertCanViewAuthorPosts(
+        requesterId,
+        postAuthorId as string,
+      );
+    }
+
+    return comment;
   };
 
   getComments = async (

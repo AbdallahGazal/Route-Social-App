@@ -11,6 +11,8 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
 > Status update (2026-12-05 #2): implementation **complete** — Phases 1–4 todos (3–13) checked, Validation item 1 passes (`npm run build` zero errors, first try). One addition beyond the plan text: `createdAt`/`updatedAt` were made optional in `IComment` alongside `reactionsCount` — same `AbstractRepository.create` typing constraint (mongoose `timestamps: true` supplies them at runtime). Runtime smoke tests (Validation items 2–4) remain unchecked (need live MongoDB/Redis).
 >
 > Validation update (2026-12-05 #3): runtime validation **complete and passing** — items 2–4 checked, run via `scripts/smoke-test.mjs` against live MongoDB/Redis. All 20 comment checks pass (multi-level nesting, cascade + `commentsCount` math, 403s, 422s, cross-post parent). Prerequisite fix discovered by the run: Express 5 defines `req.query` as a getter-only accessor, so the Phase 0 middleware's write-back 500'd every comment read — fixed in `src/lib/validation/validate.ts` with `Object.defineProperty` (see the post plan's validation note).
+>
+> Assignment-alignment follow-up: added authenticated `GET /comment/:id` with the same block/privacy visibility safeguards as the replies route, and expanded `DELETE /comment/:id` authorization to allow either the comment author or the post author. Build/runtime validation status is tracked below.
 
 ## Decisions
 
@@ -19,7 +21,7 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
 3. **commentsCount**: every created comment **and** reply increments `Post.commentsCount` (Facebook-style total); deletes decrement by the number of removed rows.
 4. **allowComments**: creating a comment/reply on a post with `allowComments: false` → 403 `commentsNotAllowed`. Reads stay open (comments may exist from before the flag was flipped).
 5. **Target post**: must exist and not be soft-deleted (checked via `PostRepository.findById`, which filters `isDeleted`) → 404 `postNotExist` reused from the post module, not duplicated.
-6. **Ownership**: only the comment author may update/delete → 403 `notCommentOwner`; author extracted with the same populated-vs-raw-ObjectId handling as `PostService.getAuthorId`.
+6. **Ownership**: only the comment author may update; the comment author or the post author may delete → 403 `notCommentOwner` otherwise. Author IDs are extracted with the same populated-vs-raw-ObjectId handling as `PostService.getAuthorId`.
 7. **Reads** populate author (`userName`, `profilePicUrl`). Top-level comments sorted `createdAt: desc` (newest first, consistent with posts); direct children (any depth) sorted `createdAt: asc` (thread order) — the FE assembles the tree from `parentId`.
 8. **Pagination**: `?page=1&limit=10`, limit max 50 (same shape as the post query DTO).
 9. **Content**: 1–1000 chars after trim (matches the model's existing `maxlength: 1000`); update is content-only — `postId`/`userId`/`parentId` are immutable.
@@ -62,6 +64,8 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
   - `remove(commentId, userId)` — fetch → checks → `deleteCascade` → `updateCommentsCount(postId, -deletedTotal)` (parent + all descendants) → invalidate post cache keys.
   - `getComments(postId, { page, limit })` — post must exist → `postNotExist`; `findTopLevelByPost` with defensive `Math.min(limit, 50)`.
   - `getReplies(commentId, { page, limit })` — parent must exist → `commentNotExist`; `findReplies` with `Math.min(limit, 50)`.
+  - `getSingleComment(commentId, requesterId)` — fetch by ID → `commentNotExist`; enforce block visibility for the comment author and block/private visibility for its post; return the populated comment.
+  - `remove(commentId, userId)` — allow the comment author or the owning post's author; otherwise `notCommentOwner`; retain descendant cascade and counter/cache maintenance.
 
 ## Todo — Phase 4: controller / routes / wiring
 
@@ -70,6 +74,7 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
   - `POST /` — `validate({ body: CreateCommentSchema })` → `createComment`.
   - `GET /post/:postId` — `validate({ params: PostIdParamsSchema, query: CommentQuerySchema })` → `getComments`.
   - `GET /:id/replies` — `validate({ params: CommentIdParamsSchema, query: CommentQuerySchema })` → `getReplies`.
+  - `GET /:id` — `validate({ params: CommentIdParamsSchema })` → `getComment`; declare alongside the replies route so it does not shadow `/:id/replies`.
   - `PATCH /:id` — `validate({ params: CommentIdParamsSchema, body: UpdateCommentSchema })` → `updateComment`.
   - `DELETE /:id` — `validate({ params: CommentIdParamsSchema })` → `deleteComment`.
 - [x] 12. `src/route.ts` — `router.use('/comment', commentRouter)` (replaces the commented `// app.use('/comment',commentRouter);` line; `// app.use('/reaction',reactionRouter);` stays for the reaction module).
@@ -112,6 +117,12 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
 - [x] 1. Comment on a blocked author's post → 403 (both directions of the block); reply to a blocked user's comment on a third user's post → 403. ✔ (cfu#1a, cfu#1b)
 - [x] 2. Comment on a private author's post: stranger → 403, friend → 201. ✔ (cfu#2a; the friend→201 case is the `pcFriend` setup check, and the author→201 self case is `pcSelf`)
 - [x] 3. Comment lists exclude blocked users' comments relative to the requester (same thread read by each side shows the other's comments missing); replies listing under a blocked author's comment → 403; a private post's `GET /comment/post/:postId` → 403 for strangers / 200 for friends. ✔ (cfu#3a–3f — also 403 on the blocked author's own thread)
+
+## Todo — follow-up: assignment comment endpoints/authorization
+
+- [x] 17. `GET /comment/:id` — authenticated route with `CommentIdParamsSchema`, controller response in the standard envelope, and service-level block/private visibility checks matching the replies endpoint.
+- [x] 18. `DELETE /comment/:id` — allow the comment author or the post author; preserve cascade deletion, `commentsCount` decrement, and post-cache invalidation. Other users continue to receive `notCommentOwner`.
+- [x] 19. Verification — build and runtime smoke tests passed for fetching an existing/missing comment, block/privacy access rules, deletion by comment author, deletion by post author, rejection of an unrelated user, and cascade/counter behavior. ✔ Done (2026-12-10; full `scripts/smoke-test.mjs` run: 120/120 checks pass; `tsc --noEmit` clean).
 
 ## Out of scope / follow-ups
 
