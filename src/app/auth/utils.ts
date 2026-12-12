@@ -2,7 +2,7 @@
 import argon2 from "argon2";
 import jwt from "jsonwebtoken";
 import { env } from "../../lib/config/env.js";
-import { toMs } from "../../pkg/utils/time.js";
+import { toMs, toSeconds } from "../../pkg/utils/time.js";
 import { Response } from "express";
 import { IUserPayload } from "../../lib/interface/userPayload.interface.js";
 
@@ -19,13 +19,15 @@ export async function comparePassword(
 
 export function generateAccessToken(payload: IUserPayload) : string {
   return jwt.sign(payload, env.jwt.accessSecret, {
-    expiresIn: toMs(1, "hours"),
+    expiresIn: toSeconds(1, "hours"),
+    algorithm: "HS256",
   });
 }
 
 export function generateRefreshToken(payload: IUserPayload) : string {
   return jwt.sign(payload, env.jwt.refreshSecret, {
-    expiresIn: toMs(7, "days"),
+    expiresIn: toSeconds(7, "days"),
+    algorithm: "HS256",
   });
 }
 

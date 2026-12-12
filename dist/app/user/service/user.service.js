@@ -55,6 +55,8 @@ const tokens_1 = require("../../../lib/di/tokens");
 const friend_request_repository_1 = require("../repository/friend-request.repository");
 const friend_list_repository_1 = require("../repository/friend-list.repository");
 const block_list_repository_1 = require("../repository/block-list.repository");
+const notification_service_1 = require("../../notification/service/notification.service");
+const enum_1 = require("../../notification/enum");
 let UserService = class UserService {
     userRepository;
     friendRequestRepository;
@@ -62,13 +64,15 @@ let UserService = class UserService {
     blockListRepository;
     cacheProvider;
     cloudProvider;
-    constructor(userRepository, friendRequestRepository, friendListRepository, blockListRepository, cacheProvider, cloudProvider) {
+    notificationService;
+    constructor(userRepository, friendRequestRepository, friendListRepository, blockListRepository, cacheProvider, cloudProvider, notificationService) {
         this.userRepository = userRepository;
         this.friendRequestRepository = friendRequestRepository;
         this.friendListRepository = friendListRepository;
         this.blockListRepository = blockListRepository;
         this.cacheProvider = cacheProvider;
         this.cloudProvider = cloudProvider;
+        this.notificationService = notificationService;
     }
     getUserById = async (userId) => {
         // check if user exist and is not deleted, if not throw error
@@ -190,7 +194,7 @@ let UserService = class UserService {
         return await this.getUserById(userId);
     };
     getSuggestions = async (requesterId, query) => {
-        const { limit } = query;
+        const limit = Math.min(query.limit > 0 ? query.limit : 10, 50);
         // direct friends of the requester
         const friendRows = await this.friendListRepository.find({
             userId: requesterId,
@@ -245,7 +249,7 @@ let UserService = class UserService {
                 suggestions.push({ ...user.toObject() });
             }
         }
-        return { suggestions, total: suggestions.length };
+        return { suggestions, page: 1, total: suggestions.length, limit };
     };
     createFriendRequest = async (senderId, createFriendRequestDto) => {
         const key = `friends:${senderId}`;
@@ -288,13 +292,26 @@ let UserService = class UserService {
         // if the existing request is from the receiver to the sender, accept the request and add them as friends
         if (existingRequest && existingRequest.senderId.toString() === receiverId) {
             await this.addFriend(senderId, receiverId, existingRequest._id.toString());
+            await this.sendFriendAcceptedNotification(senderId, receiverId);
             return "Friend request accepted and you are now friends.";
         }
         // create the friend request
-        await this.friendRequestRepository.create({
+        const request = await this.friendRequestRepository.create({
             senderId: senderId,
             receiverId: receiverId,
         });
+        try {
+            await this.notificationService.notify({
+                senderId,
+                recipientIds: [receiverId],
+                type: enum_1.NotificationTypeEnum.FRIEND_REQUEST_RECEIVED,
+                targetId: request._id.toString(),
+                targetType: enum_1.NotificationTargetTypeEnum.FRIEND_REQUEST,
+            });
+        }
+        catch (error) {
+            console.error("[UserService] friend-request notification failed:", error);
+        }
         return "Friend request sent successfully.";
     };
     acceptFriendRequest = async (userId, acceptFriendRequestDto) => {
@@ -311,6 +328,7 @@ let UserService = class UserService {
         }
         // remove the friend request from the database and add each other to the friend list
         await this.addFriend(friendRequest.senderId.toString(), userId, requestId);
+        await this.sendFriendAcceptedNotification(userId, friendRequest.senderId.toString());
     };
     declineOrCancelFriendRequest = async (userId, requestId) => {
         // check if the friend request exists and is for the current user
@@ -329,7 +347,7 @@ let UserService = class UserService {
     };
     getFriendRequestsPaginated = async (userId, page = 1, limit = 50, incoming = false) => {
         const safePage = page < 1 || !page ? 1 : page;
-        const rawLimit = limit < 1 || !limit ? 50 : limit;
+        const rawLimit = limit < 0 || !Number.isFinite(limit) ? 50 : limit || 50;
         const limitToUse = Math.min(rawLimit, 50);
         const skip = (safePage - 1) * limitToUse;
         const filter = incoming
@@ -346,6 +364,7 @@ let UserService = class UserService {
         return {
             page: safePage,
             limit: limitToUse,
+            total: totalCount,
             totalCount,
             totalPages,
             incoming,
@@ -354,7 +373,7 @@ let UserService = class UserService {
     };
     getFriendsPaginated = async (userId, page = 1, limit = 50) => {
         const safePage = page < 1 || !page ? 1 : page;
-        const rawLimit = limit < 1 || !limit ? 50 : limit;
+        const rawLimit = limit < 0 || !Number.isFinite(limit) ? 50 : limit || 50;
         const limitToUse = Math.min(rawLimit, 50);
         const skip = (safePage - 1) * limitToUse;
         const filter = { userId };
@@ -373,6 +392,7 @@ let UserService = class UserService {
         return {
             page: safePage,
             limit: limitToUse,
+            total: totalCount,
             totalCount,
             totalPages,
             friends,
@@ -478,6 +498,20 @@ let UserService = class UserService {
         await this.cacheProvider.sAdd(`friends:${userAId}`, userBId);
         await this.cacheProvider.sAdd(`friends:${userBId}`, userAId);
     };
+    sendFriendAcceptedNotification = async (actorId, originalSenderId) => {
+        try {
+            await this.notificationService.notify({
+                senderId: actorId,
+                recipientIds: [originalSenderId],
+                type: enum_1.NotificationTypeEnum.FRIEND_REQUEST_ACCEPTED,
+                targetId: actorId,
+                targetType: enum_1.NotificationTargetTypeEnum.USER,
+            });
+        }
+        catch (error) {
+            console.error("[UserService] friend-accepted notification failed:", error);
+        }
+    };
 };
 exports.UserService = UserService;
 exports.UserService = UserService = __decorate([
@@ -488,7 +522,8 @@ exports.UserService = UserService = __decorate([
     __param(3, (0, tsyringe_1.inject)(tokens_1.TOKENS.BlockListRepository)),
     __param(4, (0, tsyringe_1.inject)(tokens_1.TOKENS.CacheProvider)),
     __param(5, (0, tsyringe_1.inject)(tokens_1.TOKENS.CloudProvider)),
-    __metadata("design:paramtypes", [user_repository_1.UserRepository, friend_request_repository_1.FriendRequestRepository, friend_list_repository_1.FriendListRepository, block_list_repository_1.BlockListRepository, Object, Object])
+    __param(6, (0, tsyringe_1.inject)(tokens_1.TOKENS.NotificationService)),
+    __metadata("design:paramtypes", [user_repository_1.UserRepository, friend_request_repository_1.FriendRequestRepository, friend_list_repository_1.FriendListRepository, block_list_repository_1.BlockListRepository, Object, Object, notification_service_1.NotificationService])
 ], UserService);
 // ? Front End send req to BE
 // ? BE (generate link) send res with url

@@ -63,8 +63,8 @@ userRouter.get(
   authGuard,
   validate({
     query: z.object({
-      page: z.string().optional(),
-      limit: z.string().optional(),
+      page: z.coerce.number().int().min(0).optional(),
+      limit: z.coerce.number().int().min(0).optional(),
       incoming: z.string().optional(),
     }),
   }),
@@ -114,8 +114,8 @@ userRouter.get(
   authGuard,
   validate({
     query: z.object({
-      page: z.string().optional(),
-      limit: z.string().optional(),
+      page: z.coerce.number().int().min(0).optional(),
+      limit: z.coerce.number().int().min(0).optional(),
     }),
   }),
   userController.getFriendList,

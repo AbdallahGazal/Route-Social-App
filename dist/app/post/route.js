@@ -20,6 +20,9 @@ exports.postRouter.get("/", auth_guard_1.authGuard, (0, withCache_1.withCache)(6
 // must be declared before GET /:id — "user" isn't a 24-hex id, but Express
 // matches in declaration order so the wrong order would shadow this route
 exports.postRouter.get("/user/:userId", auth_guard_1.authGuard, (0, withCache_1.withCache)(60, { varyByUser: true }), (0, validate_1.validate)({ params: dto_1.UserIdParamsSchema, query: dto_1.PostQuerySchema }), postController.getUserPosts);
+// Current user's own posts; declared before GET /:id so "me" isn't parsed as
+// a post id. The cache varies by authenticated user to prevent cross-user data.
+exports.postRouter.get("/me", auth_guard_1.authGuard, (0, withCache_1.withCache)(60, { varyByUser: true }), (0, validate_1.validate)({ query: dto_1.PostQuerySchema }), postController.getMyPosts);
 exports.postRouter.get("/:id", auth_guard_1.authGuard, (0, withCache_1.withCache)(60, { varyByUser: true }), (0, validate_1.validate)({ params: dto_1.PostIdParamsSchema }), postController.getPost);
 exports.postRouter.patch("/:id", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.PostIdParamsSchema, body: dto_1.UpdatePostSchema }), postController.updatePost);
 exports.postRouter.delete("/:id", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.PostIdParamsSchema }), postController.deletePost);

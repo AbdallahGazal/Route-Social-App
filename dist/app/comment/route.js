@@ -15,5 +15,6 @@ const commentController = container_1.default.resolve(tokens_1.TOKENS.CommentCon
 exports.commentRouter.post("/", auth_guard_1.authGuard, (0, validate_1.validate)({ body: dto_1.CreateCommentSchema }), commentController.createComment);
 exports.commentRouter.get("/post/:postId", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.PostIdParamsSchema, query: dto_1.CommentQuerySchema }), commentController.getComments);
 exports.commentRouter.get("/:id/replies", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.CommentIdParamsSchema, query: dto_1.CommentQuerySchema }), commentController.getReplies);
+exports.commentRouter.get("/:id", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.CommentIdParamsSchema }), commentController.getComment);
 exports.commentRouter.patch("/:id", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.CommentIdParamsSchema, body: dto_1.UpdateCommentSchema }), commentController.updateComment);
 exports.commentRouter.delete("/:id", auth_guard_1.authGuard, (0, validate_1.validate)({ params: dto_1.CommentIdParamsSchema }), commentController.deleteComment);

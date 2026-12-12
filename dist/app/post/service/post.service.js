@@ -20,6 +20,7 @@ const post_repository_1 = require("../repository/post.repository");
 const user_service_1 = require("../../user/service/user.service");
 const redis_1 = require("../../../pkg/cache/redis");
 const s3_cloud_1 = require("../../../pkg/cloud/s3.cloud");
+const notification_service_1 = require("../../notification/service/notification.service");
 // post read cache keys: GET:/api/post (list) and GET:/api/post/:id (detail)
 const POST_CACHE_PREFIX = "GET:/api/post";
 let PostService = class PostService {
@@ -27,11 +28,13 @@ let PostService = class PostService {
     userService;
     cacheProvider;
     cloudProvider;
-    constructor(postRepository, userService, cacheProvider, cloudProvider) {
+    notificationService;
+    constructor(postRepository, userService, cacheProvider, cloudProvider, notificationService) {
         this.postRepository = postRepository;
         this.userService = userService;
         this.cacheProvider = cacheProvider;
         this.cloudProvider = cloudProvider;
+        this.notificationService = notificationService;
     }
     create = async (createPostDto, userId) => {
         const post = (await this.postRepository.create({
@@ -39,6 +42,12 @@ let PostService = class PostService {
             userId: userId,
         }));
         await this.invalidatePostCache();
+        try {
+            await this.notificationService.notifyPostToFriends(userId, post._id.toString());
+        }
+        catch (error) {
+            console.error("[PostService] friend-post notification failed:", error);
+        }
         return post;
     };
     update = async (postId, userId, updatePostDto) => {
@@ -69,20 +78,31 @@ let PostService = class PostService {
         return post;
     };
     getPosts = async ({ page, limit }, requesterId) => {
-        const safeLimit = Math.min(limit, 50);
+        const safePage = page > 0 ? page : 1;
+        const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
         // blocked (either direction) + private non-friend authors are filtered
         // out of the feed silently; no requester → unfiltered
         const excludeUserIds = requesterId
             ? await this.userService.getInvisibleAuthorIds(requesterId)
             : [];
-        return await this.postRepository.findMany(page, safeLimit, excludeUserIds);
+        const result = await this.postRepository.findMany(safePage, safeLimit, excludeUserIds);
+        return { ...result, page: safePage, limit: safeLimit };
     };
     // posts of one specific user (GET /post/user/:userId) — explicit errors:
     // unknown author → 404, blocked → 403, private non-friend → 403
     getUserPosts = async (targetUserId, requesterId, { page, limit }) => {
-        const safeLimit = Math.min(limit, 50);
+        const safePage = page > 0 ? page : 1;
+        const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
         await this.userService.assertCanViewAuthorPosts(requesterId, targetUserId);
-        return await this.postRepository.findByAuthor(targetUserId, page, safeLimit);
+        const result = await this.postRepository.findByAuthor(targetUserId, safePage, safeLimit);
+        return { ...result, page: safePage, limit: safeLimit };
+    };
+    // posts authored by the authenticated user (GET /post/me)
+    getMyPosts = async (userId, { page, limit }) => {
+        const safePage = page > 0 ? page : 1;
+        const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
+        const result = await this.postRepository.findByAuthor(userId, safePage, safeLimit);
+        return { ...result, page: safePage, limit: safeLimit };
     };
     // post-first attachment flow: FE PUTs the file to S3 with this URL, then the
     // lambda pushes the final URL into the post's attachments array
@@ -117,5 +137,6 @@ exports.PostService = PostService = __decorate([
     __param(1, (0, tsyringe_1.inject)(tokens_1.TOKENS.UserService)),
     __param(2, (0, tsyringe_1.inject)(tokens_1.TOKENS.CacheProvider)),
     __param(3, (0, tsyringe_1.inject)(tokens_1.TOKENS.CloudProvider)),
-    __metadata("design:paramtypes", [post_repository_1.PostRepository, user_service_1.UserService, redis_1.RedisCacheProvider, s3_cloud_1.S3CloudProvider])
+    __param(4, (0, tsyringe_1.inject)(tokens_1.TOKENS.NotificationService)),
+    __metadata("design:paramtypes", [post_repository_1.PostRepository, user_service_1.UserService, redis_1.RedisCacheProvider, s3_cloud_1.S3CloudProvider, notification_service_1.NotificationService])
 ], PostService);

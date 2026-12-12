@@ -30,8 +30,8 @@ exports.userRouter.delete("/decline-or-cancel-friend-request/:requestId", auth_g
 }), userController.declineOrCancelFriendRequest);
 exports.userRouter.get("/friend-requests", auth_guard_1.authGuard, (0, validate_1.validate)({
     query: zod_1.default.object({
-        page: zod_1.default.string().optional(),
-        limit: zod_1.default.string().optional(),
+        page: zod_1.default.coerce.number().int().min(0).optional(),
+        limit: zod_1.default.coerce.number().int().min(0).optional(),
         incoming: zod_1.default.string().optional(),
     }),
 }), userController.getFriendRequests);
@@ -61,8 +61,8 @@ exports.userRouter.post("/unfriend-user/:friendId", auth_guard_1.authGuard, (0, 
 }), userController.unfriendUser);
 exports.userRouter.get("/friend-list", auth_guard_1.authGuard, (0, validate_1.validate)({
     query: zod_1.default.object({
-        page: zod_1.default.string().optional(),
-        limit: zod_1.default.string().optional(),
+        page: zod_1.default.coerce.number().int().min(0).optional(),
+        limit: zod_1.default.coerce.number().int().min(0).optional(),
     }),
 }), userController.getFriendList);
 exports.userRouter.patch("/profile", auth_guard_1.authGuard, (0, validate_1.validate)({ body: dto_1.UpdateProfileSchema }), userController.updateProfile);

@@ -41,7 +41,7 @@ Goal: implement the Post flow (create / read / update / soft-delete) following t
 
 - [x] 4. `src/app/post/interface/post.interface.ts` — `attachments?: string[]`, `isDeleted?: boolean` added; `commentsCount`/`reactionsCount`/`allowComments` made optional (mongoose defaults; required by `AbstractRepository.create` typing). Barrel kept.
 - [x] 5. `src/app/post/model/post.model.ts` — `attachments: [String] default []`, `isDeleted: Boolean default false`, `TPostDoc` export, both indexes added.
-- [x] 6. `src/app/post/dto/` — `create-post.dto.ts` (content 1–200 after trim, attachments ≤10 URLs, allowComments bool), `update-post.dto.ts` (`CreatePostSchema.partial()`), `post-id.params.dto.ts` (24-hex regex), `post-query.dto.ts` (`page`/`limit` coerced, limit max 50, defaults 1/10), `index.ts` barrel.
+- [x] 6. `src/app/post/dto/` — `create-post.dto.ts` (content 1–200 after trim, attachments ≤10 URLs, allowComments bool), `update-post.dto.ts` (`CreatePostSchema.partial()`), `post-id.params.dto.ts` (24-hex regex), `post-query.dto.ts` (`page`/`limit` coerced, defaults 1/10; service caps effective limit at 50), `index.ts` barrel.
 - [x] 7. `src/app/post/errors.ts` — `postNotExist` (404), `notPostOwner` (403).
 - [x] 8. `src/app/post/repository/post.repository.ts` — `@injectable()` + `super(Post)` kept; `findById` (filters `isDeleted: { $ne: true }`, populates `userId` → `userName profilePicUrl`), `findMany` (same filter, `createdAt: -1`, skip/limit, `countDocuments`, returns `{ items, total }`), `softDelete` (`findOneAndUpdate` `{ isDeleted: true }`, `{ new: true }`). `AbstractRepository` untouched.
 - [x] 9. `src/app/post/service/post.service.ts` — `@inject(TOKENS.PostRepository)`; `create` (spreads DTO + `userId` cast for ObjectId typing), `update`/`delete` (fetch → `postNotExist` → author check via private `getAuthorId` handling both populated doc and raw ObjectId → `notPostOwner`), `getPost`, `getPosts` (defensive `Math.min(limit, 50)`).
@@ -65,7 +65,7 @@ Goal: implement the Post flow (create / read / update / soft-delete) following t
   - [x] Second user tries update/delete on someone else's post → 403. ✔
   - [x] `POST /api/auth/refresh-token` with the `refresh_token` cookie returns new tokens. ✔ (with caveat — see the `refreshTokenFn` claim bug in Out of scope)
   - [x] 2FA: `enable-2-step-verification` → `login` returns "code sent" → `verify-2-step-login` returns tokens. ✔
-- [x] 3. Confirm `GET /post` hides soft-deleted posts and pagination (`?page=1&limit=10`) works; `?limit=500` → 422 (schema `max(50)`). ✔
+- [x] 3. Confirm `GET /post` hides soft-deleted posts and pagination (`?page=1&limit=10`) works; limits above 50 are accepted and return at most 50 results.
 - [x] 4. Negative validation cases (expect 422 + `errors` array, no DB writes):
   - [x] `POST /post` with empty `content`, > 200 chars, or `attachments: ["not-a-url"]`. ✔
   - [x] `GET /post/abc` (invalid ObjectId). ✔
@@ -144,9 +144,11 @@ Requirement: "Get All Posts" retrieves posts created by the logged-in user. Keep
 
 ## Out of scope / follow-ups
 
+- Pagination policy update (2026-12-10): limits above 50 clamp to 50; limit=0 uses each endpoint's default; page=0 normalizes to page 1. Paginated responses include effective `page`, `limit`, and `total` fields.
+
 - Share post, reaction module and its `reactionsCount` maintenance on Post, automated tests, refresh-token rotation/revocation store.
 - Comment module now has its own plan: `docs/AIPlans/comment-plan.md` (includes `commentsCount` maintenance + post cache invalidation hooks).
 - Direct attachment URL submission is not supported by the post create/update DTOs; files must use the presigned upload flow.
-- Known issue: `jwt.verify` failure in `refreshTokenFn` throws non-operational errors → 500 "Something went wrong" instead of 401; wrap in `AppError` when convenient.
-- Known issue (confirmed by the validation run, not fixed): `refreshTokenFn` re-signs from `payload.sub` / `payload.userName`, but login-issued tokens carry `{ id, name }` claims — the refreshed access token contains **no `id`**, so it passes `authGuard` on read routes but any write route using `req.user.id` gets `undefined` (500s). Fix: sign `{ id: payload.id, name: payload.name }`.
-- Observation: the login rate limiter never triggers — `Number(cachedAttempt) ?? 5` evaluates `Number(null)` = 0 (not nullish) so the counter starts at 0 and decrements below it; only the exact string "0" throws 429. Intended logic was `Number(cachedAttempt ?? 5)`.
+- Refresh-token and JWT follow-up (2026-12-10): malformed/expired refresh tokens now return 401; token signing uses seconds for JWT `expiresIn` and pins HS256; refresh verifies HS256 and requires the expected `id` and `name` claims before minting replacement tokens. The refreshed access token retains the claims needed by authenticated write routes.
+- Login failure limiter follow-up (2026-12-10): counts failed credentials per email for a three-minute window, rejects at five failures, and clears the counter after successful password verification. The prior `Number(cachedAttempt) ?? 5` bug is fixed.
+- [x] Auth follow-up validation: build passes; smoke tests verify refreshed `id`/`name`, a write using refreshed cookies, and malformed refresh-token rejection as 401. (2026-12-10)

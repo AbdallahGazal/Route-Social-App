@@ -59,6 +59,9 @@ let PostRepository = class PostRepository extends abstract_repository_1.Abstract
     async updateCommentsCount(postId, delta) {
         return await post_model_1.Post.findByIdAndUpdate(postId, { $inc: { commentsCount: delta } }, { new: true });
     }
+    async updateReactionsCount(postId, delta) {
+        return post_model_1.Post.findByIdAndUpdate(postId, { $inc: { reactionsCount: delta } }, { new: true });
+    }
 };
 exports.PostRepository = PostRepository;
 exports.PostRepository = PostRepository = __decorate([

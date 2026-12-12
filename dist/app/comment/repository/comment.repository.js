@@ -72,10 +72,12 @@ let CommentRepository = class CommentRepository extends abstract_repository_1.Ab
             frontier = children.map((child) => String(child._id));
             descendantIds.push(...frontier);
         }
-        const result = await comment_model_1.Comment.deleteMany({
-            _id: { $in: [commentId, ...descendantIds] },
-        });
-        return result.deletedCount ?? 0;
+        const ids = [commentId, ...descendantIds];
+        const result = await comment_model_1.Comment.deleteMany({ _id: { $in: ids } });
+        return { ids, deletedCount: result.deletedCount ?? 0 };
+    }
+    async updateReactionsCount(commentId, delta) {
+        return comment_model_1.Comment.findByIdAndUpdate(commentId, { $inc: { reactionsCount: delta } }, { new: true });
     }
 };
 exports.CommentRepository = CommentRepository;

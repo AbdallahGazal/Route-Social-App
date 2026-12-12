@@ -19,16 +19,26 @@ const init_3 = require("../notification/init");
 const friend_request_repository_1 = require("../../app/user/repository/friend-request.repository");
 const friend_list_repository_1 = require("../../app/user/repository/friend-list.repository");
 const block_list_repository_1 = require("../../app/user/repository/block-list.repository");
+const notification_controller_1 = require("../../app/notification/controller/notification.controller");
+const notification_service_1 = require("../../app/notification/service/notification.service");
+const notification_repository_1 = require("../../app/notification/repository/notification.repository");
+const reaction_controller_1 = require("../../app/reaction/controller/reaction.controller");
+const reaction_service_1 = require("../../app/reaction/service/reaction.service");
+const reaction_repository_1 = require("../../app/reaction/repository/reaction.repository");
 // Controllers
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.UserController, user_controller_1.UserController);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.PostController, post_controller_1.PostController);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.CommentController, comment_controller_1.CommentController);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.AuthController, auth_controller_1.AuthController);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.NotificationController, notification_controller_1.NotificationController);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.ReactionController, reaction_controller_1.ReactionController);
 // Services
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.UserService, user_service_1.UserService);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.PostService, post_service_1.PostService);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.CommentService, comment_service_1.CommentService);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.AuthService, auth_service_1.AuthService);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.NotificationService, notification_service_1.NotificationService);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.ReactionService, reaction_service_1.ReactionService);
 // Repositories
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.UserRepository, user_repository_1.UserRepository);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.PostRepository, post_repository_1.PostRepository);
@@ -36,6 +46,8 @@ tsyringe_1.container.registerSingleton(tokens_1.TOKENS.CommentRepository, commen
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.FriendRequestRepository, friend_request_repository_1.FriendRequestRepository);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.FriendListRepository, friend_list_repository_1.FriendListRepository);
 tsyringe_1.container.registerSingleton(tokens_1.TOKENS.BlockListRepository, block_list_repository_1.BlockListRepository);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.NotificationRepository, notification_repository_1.NotificationRepository);
+tsyringe_1.container.registerSingleton(tokens_1.TOKENS.ReactionRepository, reaction_repository_1.ReactionRepository);
 // Providers
 tsyringe_1.container.registerInstance(tokens_1.TOKENS.CacheProvider, init_1.cacheProvider);
 tsyringe_1.container.registerInstance(tokens_1.TOKENS.CloudProvider, init_2.s3CloudProvider);

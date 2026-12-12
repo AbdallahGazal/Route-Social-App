@@ -21,12 +21,14 @@ async function comparePassword(password, hashedPassword) {
 }
 function generateAccessToken(payload) {
     return jsonwebtoken_1.default.sign(payload, env_js_1.env.jwt.accessSecret, {
-        expiresIn: (0, time_js_1.toMs)(1, "hours"),
+        expiresIn: (0, time_js_1.toSeconds)(1, "hours"),
+        algorithm: "HS256",
     });
 }
 function generateRefreshToken(payload) {
     return jsonwebtoken_1.default.sign(payload, env_js_1.env.jwt.refreshSecret, {
-        expiresIn: (0, time_js_1.toMs)(7, "days"),
+        expiresIn: (0, time_js_1.toSeconds)(7, "days"),
+        algorithm: "HS256",
     });
 }
 function setCookies(res, accessToken, refreshToken) {

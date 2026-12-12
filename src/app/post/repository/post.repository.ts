@@ -77,4 +77,8 @@ export class PostRepository extends AbstractRepository<IPost> {
       { new: true },
     );
   }
+
+  async updateReactionsCount(postId: string, delta: number): Promise<TPostDoc | null> {
+    return Post.findByIdAndUpdate(postId, { $inc: { reactionsCount: delta } }, { new: true });
+  }
 }

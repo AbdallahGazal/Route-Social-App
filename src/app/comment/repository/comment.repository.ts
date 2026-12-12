@@ -70,7 +70,7 @@ export class CommentRepository extends AbstractRepository<IComment> {
 
   // hard delete the comment + ALL descendants at any depth (multi-level
   // replies): BFS over parentId, then a single deleteMany
-  async deleteCascade(commentId: string): Promise<number> {
+  async deleteCascade(commentId: string): Promise<{ ids: string[]; deletedCount: number }> {
     const descendantIds: string[] = [];
     let frontier: string[] = [commentId];
     while (frontier.length > 0) {
@@ -80,9 +80,12 @@ export class CommentRepository extends AbstractRepository<IComment> {
       frontier = children.map((child) => String(child._id));
       descendantIds.push(...frontier);
     }
-    const result = await Comment.deleteMany({
-      _id: { $in: [commentId, ...descendantIds] },
-    });
-    return result.deletedCount ?? 0;
+    const ids = [commentId, ...descendantIds];
+    const result = await Comment.deleteMany({ _id: { $in: ids } });
+    return { ids, deletedCount: result.deletedCount ?? 0 };
+  }
+
+  async updateReactionsCount(commentId: string, delta: number): Promise<TCommentDoc | null> {
+    return Comment.findByIdAndUpdate(commentId, { $inc: { reactionsCount: delta } }, { new: true });
   }
 }

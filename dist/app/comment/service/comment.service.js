@@ -21,6 +21,9 @@ const errors_1 = require("../../user/errors");
 const user_service_1 = require("../../user/service/user.service");
 const errors_2 = require("../errors");
 const comment_repository_1 = require("../repository/comment.repository");
+const notification_service_1 = require("../../notification/service/notification.service");
+const enum_1 = require("../../notification/enum");
+const reaction_repository_1 = require("../../reaction/repository/reaction.repository");
 // post read cache keys: GET:/api/post (list) and GET:/api/post/:id (detail)
 const POST_CACHE_PREFIX = "GET:/api/post";
 let CommentService = class CommentService {
@@ -28,11 +31,15 @@ let CommentService = class CommentService {
     postRepository;
     userService;
     cacheProvider;
-    constructor(commentRepository, postRepository, userService, cacheProvider) {
+    notificationService;
+    reactionRepository;
+    constructor(commentRepository, postRepository, userService, cacheProvider, notificationService, reactionRepository) {
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
         this.userService = userService;
         this.cacheProvider = cacheProvider;
+        this.notificationService = notificationService;
+        this.reactionRepository = reactionRepository;
     }
     create = async (createCommentDto, userId) => {
         const post = await this.postRepository.findById(createCommentDto.postId);
@@ -48,6 +55,7 @@ let CommentService = class CommentService {
         }
         // multi-level: the parent may be a top-level comment or a reply (any
         // depth) — it only has to exist and belong to the same post
+        let parentAuthorId;
         if (createCommentDto.parentId) {
             const parent = await this.commentRepository.findById(createCommentDto.parentId);
             if (!parent)
@@ -55,7 +63,7 @@ let CommentService = class CommentService {
             if (this.getPostId(parent) !== createCommentDto.postId)
                 throw errors_2.invalidCommentParent;
             // you can't reply on a blocked user's comment or reply
-            const parentAuthorId = this.getAuthorId(parent);
+            parentAuthorId = this.getAuthorId(parent);
             if (parentAuthorId !== userId &&
                 (await this.userService.isBlockedEitherDirection(userId, parentAuthorId))) {
                 throw errors_1.userBlocked;
@@ -69,6 +77,24 @@ let CommentService = class CommentService {
         }));
         await this.postRepository.updateCommentsCount(createCommentDto.postId, 1);
         await this.invalidatePostCache();
+        const recipientIds = [postAuthorId, ...(parentAuthorId ? [parentAuthorId] : [])]
+            .filter((id) => Boolean(id));
+        try {
+            await this.notificationService.notify({
+                senderId: userId,
+                recipientIds,
+                type: createCommentDto.parentId
+                    ? enum_1.NotificationTypeEnum.COMMENT_REPLIED
+                    : enum_1.NotificationTypeEnum.POST_COMMENTED,
+                targetId: createCommentDto.parentId ?? createCommentDto.postId,
+                targetType: createCommentDto.parentId
+                    ? enum_1.NotificationTargetTypeEnum.COMMENT
+                    : enum_1.NotificationTargetTypeEnum.POST,
+            });
+        }
+        catch (error) {
+            console.error("[CommentService] comment notification failed:", error);
+        }
         return comment;
     };
     update = async (commentId, userId, updateCommentDto) => {
@@ -80,12 +106,37 @@ let CommentService = class CommentService {
     };
     remove = async (commentId, userId) => {
         const comment = await this.getComment(commentId);
-        if (this.getAuthorId(comment) !== userId)
-            throw errors_2.notCommentOwner;
         const postId = this.getPostId(comment);
-        const deletedTotal = await this.commentRepository.deleteCascade(commentId);
-        await this.postRepository.updateCommentsCount(postId, -deletedTotal);
+        const commentAuthorId = this.getAuthorId(comment);
+        // Both the comment author and the author of its post may remove it.
+        if (commentAuthorId !== userId) {
+            const post = await this.postRepository.findById(postId);
+            if (!post || this.getPostAuthorId(post) !== userId) {
+                throw errors_2.notCommentOwner;
+            }
+        }
+        const { ids: deletedIds, deletedCount } = await this.commentRepository.deleteCascade(commentId);
+        await this.reactionRepository.deleteForComments(deletedIds);
+        await this.postRepository.updateCommentsCount(postId, -deletedCount);
         await this.invalidatePostCache();
+    };
+    getSingleComment = async (commentId, requesterId) => {
+        const comment = await this.getComment(commentId);
+        // Apply the same restrictions as the replies endpoint: comments by a
+        // blocked user are not visible, and the parent post must be visible too.
+        const commentAuthorId = this.getAuthorId(comment);
+        if (commentAuthorId !== requesterId &&
+            (await this.userService.isBlockedEitherDirection(requesterId, commentAuthorId))) {
+            throw errors_1.userBlocked;
+        }
+        const post = await this.postRepository.findById(this.getPostId(comment));
+        if (!post)
+            throw errors_2.postNotExist;
+        const postAuthorId = this.getPostAuthorId(post);
+        if (postAuthorId !== requesterId) {
+            await this.userService.assertCanViewAuthorPosts(requesterId, postAuthorId);
+        }
+        return comment;
     };
     getComments = async (postId, requesterId, { page, limit }) => {
         const post = await this.postRepository.findById(postId);
@@ -96,11 +147,13 @@ let CommentService = class CommentService {
         if (postAuthorId !== requesterId) {
             await this.userService.assertCanViewAuthorPosts(requesterId, postAuthorId);
         }
-        const safeLimit = Math.min(limit, 50);
+        const safePage = page > 0 ? page : 1;
+        const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
         // comments of users the requester blocked (or is blocked by) are
         // hidden from the thread
         const excludeUserIds = await this.userService.getBlockedEitherDirectionIds(requesterId);
-        return await this.commentRepository.findTopLevelByPost(postId, page, safeLimit, excludeUserIds);
+        const result = await this.commentRepository.findTopLevelByPost(postId, safePage, safeLimit, excludeUserIds);
+        return { ...result, page: safePage, limit: safeLimit };
     };
     getReplies = async (commentId, requesterId, { page, limit }) => {
         const comment = await this.getComment(commentId);
@@ -118,9 +171,11 @@ let CommentService = class CommentService {
         if (postAuthorId !== requesterId) {
             await this.userService.assertCanViewAuthorPosts(requesterId, postAuthorId);
         }
-        const safeLimit = Math.min(limit, 50);
+        const safePage = page > 0 ? page : 1;
+        const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
         const excludeUserIds = await this.userService.getBlockedEitherDirectionIds(requesterId);
-        return await this.commentRepository.findReplies(commentId, page, safeLimit, excludeUserIds);
+        const result = await this.commentRepository.findReplies(commentId, safePage, safeLimit, excludeUserIds);
+        return { ...result, page: safePage, limit: safeLimit };
     };
     async getComment(commentId) {
         const comment = await this.commentRepository.findById(commentId);
@@ -161,5 +216,7 @@ exports.CommentService = CommentService = __decorate([
     __param(1, (0, tsyringe_1.inject)(tokens_1.TOKENS.PostRepository)),
     __param(2, (0, tsyringe_1.inject)(tokens_1.TOKENS.UserService)),
     __param(3, (0, tsyringe_1.inject)(tokens_1.TOKENS.CacheProvider)),
-    __metadata("design:paramtypes", [comment_repository_1.CommentRepository, post_repository_1.PostRepository, user_service_1.UserService, redis_1.RedisCacheProvider])
+    __param(4, (0, tsyringe_1.inject)(tokens_1.TOKENS.NotificationService)),
+    __param(5, (0, tsyringe_1.inject)(tokens_1.TOKENS.ReactionRepository)),
+    __metadata("design:paramtypes", [comment_repository_1.CommentRepository, post_repository_1.PostRepository, user_service_1.UserService, redis_1.RedisCacheProvider, notification_service_1.NotificationService, reaction_repository_1.ReactionRepository])
 ], CommentService);

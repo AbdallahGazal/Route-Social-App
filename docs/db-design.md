@@ -47,3 +47,13 @@
 - type ENUM('Like', 'Love', 'Care', 'Angry')
 - createdAt
 - updatedAt
+
+# Notification
+
+- id
+- sender_id
+- recipient_id
+- type
+- target_id
+- is_read
+- created_at

@@ -15,6 +15,14 @@ export const TOKENS = {
   PostService: Symbol("PostService"),
   PostRepository: Symbol("PostRepository"),
 
+  NotificationController: Symbol("NotificationController"),
+  NotificationService: Symbol("NotificationService"),
+  NotificationRepository: Symbol("NotificationRepository"),
+
+  ReactionController: Symbol("ReactionController"),
+  ReactionService: Symbol("ReactionService"),
+  ReactionRepository: Symbol("ReactionRepository"),
+
   FriendRequestRepository: Symbol("FriendRequestRepository"),
   FriendListRepository: Symbol("FriendListRepository"),
   BlockListRepository: Symbol("BlockListRepository"),

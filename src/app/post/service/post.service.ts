@@ -14,6 +14,7 @@ import { PostRepository } from "../repository/post.repository";
 import { UserService } from "../../user/service/user.service";
 import { RedisCacheProvider } from "../../../pkg/cache/redis";
 import { S3CloudProvider } from "../../../pkg/cloud/s3.cloud";
+import { NotificationService } from "../../notification/service/notification.service";
 
 // post read cache keys: GET:/api/post (list) and GET:/api/post/:id (detail)
 const POST_CACHE_PREFIX = "GET:/api/post";
@@ -25,6 +26,7 @@ export class PostService {
     @inject(TOKENS.UserService) private readonly userService: UserService,
     @inject(TOKENS.CacheProvider) private readonly cacheProvider: RedisCacheProvider,
     @inject(TOKENS.CloudProvider) private readonly cloudProvider: S3CloudProvider,
+    @inject(TOKENS.NotificationService) private readonly notificationService: NotificationService,
   ) {}
 
   create = async (
@@ -36,6 +38,11 @@ export class PostService {
       userId: userId as unknown as Types.ObjectId,
     })) as TPostDoc;
     await this.invalidatePostCache();
+    try {
+      await this.notificationService.notifyPostToFriends(userId, post._id.toString());
+    } catch (error) {
+      console.error("[PostService] friend-post notification failed:", error);
+    }
     return post;
   };
 
@@ -80,13 +87,15 @@ export class PostService {
     { page, limit }: PostQueryDto,
     requesterId?: string,
   ) => {
-    const safeLimit = Math.min(limit, 50);
+    const safePage = page > 0 ? page : 1;
+    const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
     // blocked (either direction) + private non-friend authors are filtered
     // out of the feed silently; no requester → unfiltered
     const excludeUserIds = requesterId
       ? await this.userService.getInvisibleAuthorIds(requesterId)
       : [];
-    return await this.postRepository.findMany(page, safeLimit, excludeUserIds);
+    const result = await this.postRepository.findMany(safePage, safeLimit, excludeUserIds);
+    return { ...result, page: safePage, limit: safeLimit };
   };
 
   // posts of one specific user (GET /post/user/:userId) — explicit errors:
@@ -96,19 +105,23 @@ export class PostService {
     requesterId: string,
     { page, limit }: PostQueryDto,
   ) => {
-    const safeLimit = Math.min(limit, 50);
+    const safePage = page > 0 ? page : 1;
+    const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
     await this.userService.assertCanViewAuthorPosts(requesterId, targetUserId);
-    return await this.postRepository.findByAuthor(
+    const result = await this.postRepository.findByAuthor(
       targetUserId,
-      page,
+      safePage,
       safeLimit,
     );
+    return { ...result, page: safePage, limit: safeLimit };
   };
 
   // posts authored by the authenticated user (GET /post/me)
   getMyPosts = async (userId: string, { page, limit }: PostQueryDto) => {
-    const safeLimit = Math.min(limit, 50);
-    return await this.postRepository.findByAuthor(userId, page, safeLimit);
+    const safePage = page > 0 ? page : 1;
+    const safeLimit = Math.min(limit > 0 ? limit : 10, 50);
+    const result = await this.postRepository.findByAuthor(userId, safePage, safeLimit);
+    return { ...result, page: safePage, limit: safeLimit };
   };
 
   // post-first attachment flow: FE PUTs the file to S3 with this URL, then the

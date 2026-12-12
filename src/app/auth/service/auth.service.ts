@@ -170,23 +170,37 @@ export class AuthService {
   };
 
   login = async (loginDto: LoginDto) => {
-    // check into cache
-    const cachedAttempt: string | null = await this.cacheProvider.get(
-      `${loginDto.email}:login`,
-    );
-    if (cachedAttempt === "0") throw new AppError("you reach max tries", 429);
+    const loginAttemptKey = `${loginDto.email}:login`;
+    const cachedAttempt = await this.cacheProvider.get(loginAttemptKey);
+    const attempts = Number(cachedAttempt ?? 0);
+    if (attempts >= 5) throw new AppError("you reached the maximum login attempts", 429);
+
+    const recordFailedAttempt = async () => {
+      const ttlRemaining = await this.cacheProvider.ttl(loginAttemptKey);
+      const ttl = ttlRemaining > 0 ? ttlRemaining : toSeconds(3, "minutes");
+      await this.cacheProvider.set(loginAttemptKey, String(attempts + 1), ttl);
+    };
     // 1. check user existence
     const user: TUserDoc | null = await this.userRepository.findByEmail(
       loginDto.email,
     ); // {} | null
 
     // 1.1 not exist
-    if (!user) throw userNotExist;
+    if (!user) {
+      await recordFailedAttempt();
+      throw userNotExist;
+    }
     // 1.2 not verified
     if (user["isVerified"] === false) throw userNotVerified;
     // 2. compare password
     const match = await comparePassword(loginDto.password, user["password"]!);
-    if (!match) throw invalidPassword;
+    if (!match) {
+      await recordFailedAttempt();
+      throw invalidPassword;
+    }
+
+    // Reset the consecutive-failure counter after valid credentials.
+    await this.cacheProvider.del(loginAttemptKey);
 
     if (user.twoStepVerification == true) {
       const code = generateOTP();
@@ -218,17 +232,6 @@ export class AuthService {
       id: user._id,
       name: user.userName,
     });
-
-    const ttlRemaining = await this.cacheProvider.ttl(
-      `${loginDto.email}:login`,
-    );
-    const attempts: number = Number(cachedAttempt) ?? 5;
-    const ttl = ttlRemaining === -2 ? toSeconds(3, "minutes") : ttlRemaining;
-    await this.cacheProvider.set(
-      `${loginDto.email}:login`,
-      String(attempts - 1),
-      ttl,
-    );
 
     try {
     if (loginDto.fcmToken)
@@ -369,8 +372,13 @@ export class AuthService {
     if (!token) throw new AppError("invalid refresh token", 401, true);
     let payload: IUserPayload;
     try {
-      payload = jwt.verify(token, env.jwt.refreshSecret) as IUserPayload;
+      payload = jwt.verify(token, env.jwt.refreshSecret, {
+        algorithms: ["HS256"],
+      }) as IUserPayload;
     } catch {
+      throw new AppError("invalid refresh token", 401, true);
+    }
+    if (typeof payload.id !== "string" || !payload.id || typeof payload.name !== "string" || !payload.name) {
       throw new AppError("invalid refresh token", 401, true);
     }
     // re-sign from the claims the tokens actually carry ({ id, name }) — the

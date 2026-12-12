@@ -130,22 +130,34 @@ let AuthService = class AuthService {
         await this.cacheProvider.del(`${this.twoStepVerificationKey}${email}`);
     };
     login = async (loginDto) => {
-        // check into cache
-        const cachedAttempt = await this.cacheProvider.get(`${loginDto.email}:login`);
-        if (cachedAttempt === "0")
-            throw new error_1.AppError("you reach max tries", 429);
+        const loginAttemptKey = `${loginDto.email}:login`;
+        const cachedAttempt = await this.cacheProvider.get(loginAttemptKey);
+        const attempts = Number(cachedAttempt ?? 0);
+        if (attempts >= 5)
+            throw new error_1.AppError("you reached the maximum login attempts", 429);
+        const recordFailedAttempt = async () => {
+            const ttlRemaining = await this.cacheProvider.ttl(loginAttemptKey);
+            const ttl = ttlRemaining > 0 ? ttlRemaining : (0, time_1.toSeconds)(3, "minutes");
+            await this.cacheProvider.set(loginAttemptKey, String(attempts + 1), ttl);
+        };
         // 1. check user existence
         const user = await this.userRepository.findByEmail(loginDto.email); // {} | null
         // 1.1 not exist
-        if (!user)
+        if (!user) {
+            await recordFailedAttempt();
             throw errors_1.userNotExist;
+        }
         // 1.2 not verified
         if (user["isVerified"] === false)
             throw errors_1.userNotVerified;
         // 2. compare password
         const match = await (0, utils_1.comparePassword)(loginDto.password, user["password"]);
-        if (!match)
+        if (!match) {
+            await recordFailedAttempt();
             throw errors_2.invalidPassword;
+        }
+        // Reset the consecutive-failure counter after valid credentials.
+        await this.cacheProvider.del(loginAttemptKey);
         if (user.twoStepVerification == true) {
             const code = (0, otp_1.generateOTP)();
             await this.cacheProvider.set(`${this.twoStepVerificationKey}${loginDto.email}`, code, (0, time_1.toSeconds)(1, "minutes"));
@@ -164,10 +176,6 @@ let AuthService = class AuthService {
             id: user._id,
             name: user.userName,
         });
-        const ttlRemaining = await this.cacheProvider.ttl(`${loginDto.email}:login`);
-        const attempts = Number(cachedAttempt) ?? 5;
-        const ttl = ttlRemaining === -2 ? (0, time_1.toSeconds)(3, "minutes") : ttlRemaining;
-        await this.cacheProvider.set(`${loginDto.email}:login`, String(attempts - 1), ttl);
         try {
             if (loginDto.fcmToken)
                 await this.firebaseProvider.send(loginDto.fcmToken, "Login Successful", "Welcome back to our app! You have successfully logged in.");
@@ -288,9 +296,14 @@ let AuthService = class AuthService {
             throw new error_1.AppError("invalid refresh token", 401, true);
         let payload;
         try {
-            payload = jsonwebtoken_1.default.verify(token, env_1.env.jwt.refreshSecret);
+            payload = jsonwebtoken_1.default.verify(token, env_1.env.jwt.refreshSecret, {
+                algorithms: ["HS256"],
+            });
         }
         catch {
+            throw new error_1.AppError("invalid refresh token", 401, true);
+        }
+        if (typeof payload.id !== "string" || !payload.id || typeof payload.name !== "string" || !payload.name) {
             throw new error_1.AppError("invalid refresh token", 401, true);
         }
         // re-sign from the claims the tokens actually carry ({ id, name }) — the

@@ -23,7 +23,7 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
 5. **Target post**: must exist and not be soft-deleted (checked via `PostRepository.findById`, which filters `isDeleted`) → 404 `postNotExist` reused from the post module, not duplicated.
 6. **Ownership**: only the comment author may update; the comment author or the post author may delete → 403 `notCommentOwner` otherwise. Author IDs are extracted with the same populated-vs-raw-ObjectId handling as `PostService.getAuthorId`.
 7. **Reads** populate author (`userName`, `profilePicUrl`). Top-level comments sorted `createdAt: desc` (newest first, consistent with posts); direct children (any depth) sorted `createdAt: asc` (thread order) — the FE assembles the tree from `parentId`.
-8. **Pagination**: `?page=1&limit=10`, limit max 50 (same shape as the post query DTO).
+8. **Pagination**: `?page=1&limit=10`; accept larger positive limits but cap effective results at 50 (same policy as post feeds).
 9. **Content**: 1–1000 chars after trim (matches the model's existing `maxlength: 1000`); update is content-only — `postId`/`userId`/`parentId` are immutable.
 10. **Cross-module DI**: `CommentService` injects both `TOKENS.CommentRepository` and `TOKENS.PostRepository` (post existence, `allowComments`, `$inc commentsCount`). Comment data access lives in `CommentRepository`; the Post counter write lives on `PostRepository` as `updateCommentsCount` (Post model writes stay in the post module).
 11. **Caching interplay**: on any `commentsCount` change, invalidate post read caches via `delByPrefix("GET:/api/post")` (helper from the post plan's caching follow-up). If that follow-up hasn't landed yet, the invalidation calls are stubs to wire in when it does.
@@ -43,7 +43,7 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
   - `update-comment.dto.ts` — `UpdateCommentSchema`: `content` only (trim 1–1000).
   - `comment-id.params.dto.ts` — `CommentIdParamsSchema` (`id` 24-hex).
   - `post-id.params.dto.ts` — `PostIdParamsSchema` (`postId` 24-hex).
-  - `comment-query.dto.ts` — `CommentQuerySchema` (`page`/`limit` coerced, defaults 1/10, limit max 50).
+  - `comment-query.dto.ts` — `CommentQuerySchema` (`page`/`limit` coerced, defaults 1/10); services cap the effective limit at 50.
   - `index.ts` barrel with inferred type exports.
 - [x] 6. `src/app/comment/errors.ts` — `commentNotExist` (404), `notCommentOwner` (403), `commentsNotAllowed` (403), `invalidCommentParent` (400). `postNotExist` imported from `../../post/errors`, not duplicated.
 
@@ -92,7 +92,7 @@ Goal: implement the Comment flow (create / read / update / hard-delete, multi-le
   - [x] Post created with `allowComments: false` → `POST /comment` → 403 `commentsNotAllowed`. ✔
   - [x] Comment on a soft-deleted post → 404 `postNotExist`. ✔
   - [x] Extra (decision 2): parent from another post → 400 `invalidCommentParent`; parent deleted by an earlier cascade → 404 `commentNotExist`. ✔
-- [x] 3. Pagination + params: `?page=1&limit=10` works; `?limit=500` → 422; invalid `:id`/`:postId` (e.g. `abc`) → 422 with `errors` array, no DB writes. ✔
+- [x] 3. Pagination + params: `?page=1&limit=10` works; page=0 normalizes to 1, limit=0 uses the default, limits over 50 succeed but return at most 50; responses include page, limit, and total; invalid `:id`/`:postId` (e.g. `abc`) → 422 with `errors` array, no DB writes.
 - [x] 4. Post/auth regression after Phase 0: post routes (create/list/get/update/delete) and auth routes (register/login) still behave with the upgraded `validate` (auth keeps the plain-schema form). ✔ (register/login/post full flows re-run clean; the Express 5 `req.query` getter fix was needed first)
 
 ## todo - follow-ups

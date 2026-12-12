@@ -1042,9 +1042,9 @@ async function main() {
   );
 
   const sugLimit0 = await req("GET", "/user/suggestions?limit=0", { jar: FA.jar });
-  check("ua#F4f limit=0 → 422", sugLimit0.status === 422 && Array.isArray(sugLimit0.json?.errors), `status=${sugLimit0.status} body=${brief(sugLimit0.json)}`);
+  check("ua#F4f limit=0 uses the default suggestion limit", sugLimit0.status === 200 && sugLimit0.json?.data?.limit === 10 && sugLimit0.json?.data?.page === 1 && typeof sugLimit0.json?.data?.total === "number", `status=${sugLimit0.status} data=${brief(sugLimit0.json?.data)}`);
   const sugLimitBig = await req("GET", "/user/suggestions?limit=999", { jar: FA.jar });
-  check("ua#F4g limit=999 → 422 (max 50)", sugLimitBig.status === 422 && Array.isArray(sugLimitBig.json?.errors), `status=${sugLimitBig.status} body=${brief(sugLimitBig.json)}`);
+  check("ua#F4g limit=999 succeeds and caps suggestions at 50", sugLimitBig.status === 200 && (sugLimitBig.json?.data?.suggestions?.length ?? 0) <= 50, `status=${sugLimitBig.status} count=${sugLimitBig.json?.data?.suggestions?.length}`);
 
   // ---------------------------------------------------------- unfriend + block-unfriends
   section("FRIENDS — unfriend + block-removes-friendship (ua#F2)");

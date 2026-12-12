@@ -98,6 +98,19 @@ let PostController = class PostController {
             next(error);
         }
     };
+    getMyPosts = async (req, res, next) => {
+        try {
+            const result = await this.postService.getMyPosts(req.user?.id, req.query);
+            res.status(200).json({
+                message: "Your posts fetched successfully",
+                success: true,
+                data: result,
+            });
+        }
+        catch (error) {
+            next(error);
+        }
+    };
     generateAttachmentPresignedUrl = async (req, res, next) => {
         try {
             const { url } = await this.postService.generateAttachmentPresignedUrl(req.params.id, req.user?.id, req.body);

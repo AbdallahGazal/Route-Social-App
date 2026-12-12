@@ -3605,6 +3605,103 @@
               }
             },
             {
+              "name": "get feed",
+              "api": {
+                "id": "71000002",
+                "method": "get",
+                "path": "http://127.0.0.1:3000/api/post",
+                "parameters": {
+                  "path": [],
+                  "query": [
+                    {
+                      "id": "71000000",
+                      "name": "page",
+                      "required": false,
+                      "enable": true,
+                      "description": "Page number (minimum 1).",
+                      "example": "1",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000001",
+                      "name": "limit",
+                      "required": false,
+                      "enable": true,
+                      "description": "Page size. Zero uses the endpoint default; values above 50 are accepted and capped at 50.",
+                      "example": "10",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000003",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Get the authenticated user?s feed, newest first. Posts by blocked authors and private non-friends are omitted. Results are cached per authenticated user. page defaults to 1; page=0 uses page 1. limit defaults to 10; limit=0 uses the default. Values above 50 are accepted and capped at 50. The response includes page, effective limit, and total matching results.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000004,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
               "name": "get my posts",
               "api": {
                 "id": "70000003",
@@ -5160,6 +5257,748 @@
               }
             }
           ]
+        },
+        {
+          "name": "Notification",
+          "id": 71000004,
+          "auth": {},
+          "securityScheme": {},
+          "parentId": 0,
+          "serverId": "",
+          "description": "",
+          "identityPattern": {
+            "httpApi": {
+              "type": "inherit",
+              "bodyType": "",
+              "fields": []
+            }
+          },
+          "shareSettings": {},
+          "visibility": "INHERITED",
+          "moduleId": 1545564,
+          "preProcessors": [
+            {
+              "id": "inheritProcessors",
+              "type": "inheritProcessors",
+              "data": {}
+            }
+          ],
+          "postProcessors": [
+            {
+              "id": "inheritProcessors",
+              "type": "inheritProcessors",
+              "data": {}
+            }
+          ],
+          "inheritPostProcessors": {},
+          "inheritPreProcessors": {},
+          "items": [
+            {
+              "name": "list notifications",
+              "api": {
+                "id": "71000008",
+                "method": "get",
+                "path": "http://127.0.0.1:3000/api/notification",
+                "parameters": {
+                  "path": [],
+                  "query": [
+                    {
+                      "id": "71000005",
+                      "name": "page",
+                      "required": false,
+                      "enable": true,
+                      "description": "",
+                      "example": "1",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000006",
+                      "name": "limit",
+                      "required": false,
+                      "enable": true,
+                      "description": "Zero uses the default; values above 50 are accepted and capped at 50.",
+                      "example": "20",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000007",
+                      "name": "unreadOnly",
+                      "required": false,
+                      "enable": true,
+                      "description": "true or false.",
+                      "example": "false",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000009",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "List the authenticated user?s notifications, newest first. Set unreadOnly=true to return unread notifications only. page defaults to 1; page=0 uses page 1. limit defaults to 20; limit=0 uses the default. Values above 50 are accepted and capped at 50. The response includes page, effective limit, and total matching results.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000010,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
+              "name": "get unread notification count",
+              "api": {
+                "id": "71000010",
+                "method": "get",
+                "path": "http://127.0.0.1:3000/api/notification/unread-count",
+                "parameters": {
+                  "path": [],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000011",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Get the unread notification count for the authenticated user.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000012,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
+              "name": "mark all notifications read",
+              "api": {
+                "id": "71000012",
+                "method": "patch",
+                "path": "http://127.0.0.1:3000/api/notification/read-all",
+                "parameters": {
+                  "path": [],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000013",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Mark all unread notifications belonging to the authenticated user as read.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000014,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
+              "name": "mark notification read",
+              "api": {
+                "id": "71000015",
+                "method": "patch",
+                "path": "http://127.0.0.1:3000/api/notification/{{id}}/read",
+                "parameters": {
+                  "path": [
+                    {
+                      "id": "71000014",
+                      "name": "id",
+                      "required": true,
+                      "enable": true,
+                      "description": "Notification ObjectId.",
+                      "example": "65f1a2b3c4d5e6f708192a3b",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000016",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Mark one of the authenticated user?s notifications as read. An already-read notification is an idempotent success; another user?s notification returns 404.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000017,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            }
+          ],
+          "ordering": 20
+        },
+        {
+          "name": "Reaction",
+          "id": 71000019,
+          "auth": {},
+          "securityScheme": {},
+          "parentId": 0,
+          "serverId": "",
+          "description": "",
+          "identityPattern": {
+            "httpApi": {
+              "type": "inherit",
+              "bodyType": "",
+              "fields": []
+            }
+          },
+          "shareSettings": {},
+          "visibility": "INHERITED",
+          "moduleId": 1545564,
+          "preProcessors": [
+            {
+              "id": "inheritProcessors",
+              "type": "inheritProcessors",
+              "data": {}
+            }
+          ],
+          "postProcessors": [
+            {
+              "id": "inheritProcessors",
+              "type": "inheritProcessors",
+              "data": {}
+            }
+          ],
+          "inheritPostProcessors": {},
+          "inheritPreProcessors": {},
+          "items": [
+            {
+              "name": "get reaction summary",
+              "api": {
+                "id": "71000020",
+                "method": "get",
+                "path": "http://127.0.0.1:3000/api/reaction/{{targetType}}/{{targetId}}",
+                "parameters": {
+                  "path": [
+                    {
+                      "id": "71000017",
+                      "name": "targetType",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or Comment.",
+                      "example": "Post",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000018",
+                      "name": "targetId",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or comment ObjectId.",
+                      "example": "65f1a2b3c4d5e6f708192a3b",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000021",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Get reaction totals by type and the authenticated user?s reaction. Requires the target to be visible to the caller. Reaction types: Like, Love, Care, Angry.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000022,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
+              "name": "set reaction",
+              "api": {
+                "id": "71000022",
+                "method": "put",
+                "path": "http://127.0.0.1:3000/api/reaction/{{targetType}}/{{targetId}}",
+                "parameters": {
+                  "path": [
+                    {
+                      "id": "71000017",
+                      "name": "targetType",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or Comment.",
+                      "example": "Post",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000018",
+                      "name": "targetId",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or comment ObjectId.",
+                      "example": "65f1a2b3c4d5e6f708192a3b",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000023",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "application/json",
+                  "parameters": [],
+                  "jsonSchema": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Like",
+                          "Love",
+                          "Care",
+                          "Angry"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "x-apidog-orders": [
+                      "type"
+                    ]
+                  },
+                  "required": true,
+                  "additionalContentTypes": [],
+                  "examples": [
+                    {
+                      "value": "{\n  \"type\": \"Love\"\n}",
+                      "mediaType": "application/json",
+                      "description": "Example request body"
+                    }
+                  ],
+                  "oasExtensions": ""
+                },
+                "description": "Create or change the authenticated user?s reaction. Repeating the same type is idempotent. Reaction types: Like, Love, Care, Angry.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000024,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            },
+            {
+              "name": "remove reaction",
+              "api": {
+                "id": "71000024",
+                "method": "delete",
+                "path": "http://127.0.0.1:3000/api/reaction/{{targetType}}/{{targetId}}",
+                "parameters": {
+                  "path": [
+                    {
+                      "id": "71000017",
+                      "name": "targetType",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or Comment.",
+                      "example": "Post",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    },
+                    {
+                      "id": "71000018",
+                      "name": "targetId",
+                      "required": true,
+                      "enable": true,
+                      "description": "Post or comment ObjectId.",
+                      "example": "65f1a2b3c4d5e6f708192a3b",
+                      "type": "string",
+                      "omitGeneratedExample": false
+                    }
+                  ],
+                  "query": [],
+                  "cookie": [],
+                  "header": []
+                },
+                "auth": {},
+                "securityScheme": {},
+                "commonParameters": {},
+                "responses": [
+                  {
+                    "id": "71000025",
+                    "code": 200,
+                    "jsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [],
+                      "x-apidog-orders": [
+                        "message",
+                        "success",
+                        "data"
+                      ]
+                    },
+                    "itemSchema": {},
+                    "contentType": "json"
+                  }
+                ],
+                "responseExamples": [],
+                "requestBody": {
+                  "type": "none",
+                  "parameters": [],
+                  "oasExtensions": ""
+                },
+                "description": "Remove the authenticated user?s reaction. Repeated removal succeeds without changing counts. targetType is Post or Comment.",
+                "tags": [],
+                "status": "released",
+                "serverId": "",
+                "operationId": "",
+                "sourceUrl": "",
+                "ordering": 71000026,
+                "cases": [],
+                "mocks": [],
+                "customApiFields": "{}",
+                "advancedSettings": {
+                  "disabledSystemHeaders": {}
+                },
+                "mockScript": {},
+                "codeSamples": [],
+                "commonResponseStatus": {},
+                "responseChildren": [],
+                "visibility": "INHERITED",
+                "moduleId": 1545564,
+                "oasExtensions": "",
+                "type": "http",
+                "preProcessors": [],
+                "postProcessors": [],
+                "inheritPostProcessors": {},
+                "inheritPreProcessors": {}
+              }
+            }
+          ],
+          "ordering": 21
         }
       ]
     }

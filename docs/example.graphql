@@ -1,46 +1,90 @@
-## FE query - test
+{
+  ## FE query - test
 
-# RootQuery
-query { #GraphqlObjectType
-  # UserQuery
-  user(id: 1) { #GraphqlObjectType
-    id #GraphqlID
-    userName #GraphqlString
-    email #GraphqlString
-    password #GraphqlString
-    isVerified #GraphqlBoolean
-    age #GraphqlInt or GraphqlFloat
-    profilePicture #GraphqlString
-  }
-  # ProductQuery
-  product(id: 1) { # id: 1, .... => args
-    id
-    name
-    price
-    stock
-    description
-    mainImage #GraphqlString
-    subImages #GraphqlList<GraphqlString>
-    category {
+  # RootQuery
+  query {
+    #GraphqlObjectType
+    # UserQuery
+    user(id: 1) {
+      #GraphqlObjectType
+      id #GraphqlID
+      userName #GraphqlString
+      email #GraphqlString
+      password #GraphqlString
+      isVerified #GraphqlBoolean
+      age #GraphqlInt or GraphqlFloat
+      profilePicture #GraphqlString
+    }
+    # ProductQuery
+    product(id: 1) {
+      # id: 1, .... => args
       id
       name
-      logo
-      products(count: 5) {
+      price
+      stock
+      description
+      mainImage #GraphqlString
+      subImages #GraphqlList<GraphqlString>
+      category {
         id
         name
-        price
-        mainImage
+        logo
+        products(count: 5) {
+          id
+          name
+          price
+          mainImage
+        }
+      }
+      reviews(count: 5) {
+        id
+        rating
+        comment
+        user {
+          id
+          userName
+          profilePicture
+        }
       }
     }
-    reviews(count: 5) {
+  }
+  mutation {
+    updateUser(id: 1, userName: "updated user 1", email: "updateduser1@example.com") {
       id
-      rating
-      comment
+      userName
+      email
+      password
+      isVerified
+      age
+      profilePicture
+    }
+    addPost(content: "post 1", allowComments: true, userId: 1) {
+      id
+      content
+      allowComments
+      createdAt
+      updatedAt
       user {
         id
         userName
         profilePicture
       }
+
+    }
+    updatePost(id: 1, content: "updated post 1", allowComments: false) {
+      id
+      content
+      allowComments
+      createdAt
+      updatedAt
+      user {
+        id
+        userName
+        profilePicture
+      }
+    }
+    deletePost(id: 1) {
+      id
     }
   }
 }

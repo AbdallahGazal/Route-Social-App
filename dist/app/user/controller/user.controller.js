@@ -113,8 +113,8 @@ let UserController = class UserController {
     };
     getFriendRequests = async (req, res, next) => {
         try {
-            const page = parseInt(req.query.page, 10) || 1;
-            const limit = parseInt(req.query.limit, 10) || 50;
+            const page = Number(req.query.page ?? 1);
+            const limit = Number(req.query.limit ?? 50);
             const incoming = req.query.incoming === "true";
             const result = await this.userService.getFriendRequestsPaginated(req.user?.id, page, limit, incoming);
             res.status(200).json({
@@ -168,8 +168,8 @@ let UserController = class UserController {
     };
     getFriendList = async (req, res, next) => {
         try {
-            const page = parseInt(req.query.page, 10) || 1;
-            const limit = parseInt(req.query.limit, 10) || 50;
+            const page = Number(req.query.page ?? 1);
+            const limit = Number(req.query.limit ?? 50);
             const result = await this.userService.getFriendsPaginated(req.user?.id, page, limit);
             res.status(200).json({
                 message: "Friend list retrieved successfully",

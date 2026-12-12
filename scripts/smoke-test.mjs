@@ -368,13 +368,19 @@ async function main() {
     `status=${bDelete.status} body=${brief(bDelete.json)}`,
   );
 
-  // ---------------------------------------------------------- pagination 422
+  // ---------------------------------------------------------- pagination cap
   section("PAGINATION (post#3)");
-  const badLimit = await req("GET", `/post?limit=500`, { jar: A.jar });
+  const largePostLimit = await req("GET", `/post?limit=500`, { jar: A.jar });
   check(
-    "post#3c GET /post?limit=500 → 422 + errors array (schema max 50)",
-    badLimit.status === 422 && Array.isArray(badLimit.json?.errors) && badLimit.json.errors.length > 0,
-    `status=${badLimit.status} body=${brief(badLimit.json)}`,
+    "post#3c GET /post?limit=500 succeeds and caps results at 50",
+    largePostLimit.status === 200 && (largePostLimit.json?.data?.items?.length ?? 0) <= 50 && largePostLimit.json?.data?.limit === 50 && largePostLimit.json?.data?.page === 1 && typeof largePostLimit.json?.data?.total === "number",
+    `status=${largePostLimit.status} data=${brief(largePostLimit.json?.data)}`,
+  );
+  const zeroPostPagination = await req("GET", `/post?page=0&limit=0`, { jar: A.jar });
+  check(
+    "post#3d page=0 uses first page and limit=0 uses default limit",
+    zeroPostPagination.status === 200 && zeroPostPagination.json?.data?.page === 1 && zeroPostPagination.json?.data?.limit === 10 && typeof zeroPostPagination.json?.data?.total === "number",
+    `status=${zeroPostPagination.status} data=${brief(zeroPostPagination.json?.data)}`,
   );
 
   // ---------------------------------------------------------- negative validation
@@ -477,6 +483,70 @@ async function main() {
   const c2Id = c2.json?.data?._id;
   check("cmt#2.1b second top-level comment → 201", c2.status === 201, `status=${c2.status}`);
 
+  const inboxAfterComment = await req("GET", "/notification?page=1&limit=20&unreadOnly=true", { jar: A.jar });
+  const commentNotification = inboxAfterComment.json?.data?.items?.find(
+    (notification) => notification.type === "post_commented" && notification.targetId === postIds.PC,
+  );
+  check(
+    "notification: comment on A's post creates unread notification for A",
+    inboxAfterComment.status === 200 && !!commentNotification && commentNotification.senderId?._id === B.userId,
+    `status=${inboxAfterComment.status} data=${brief(inboxAfterComment.json?.data)}`,
+  );
+  const inboxIsolation = await req("GET", "/notification?page=1&limit=50", { jar: B.jar });
+  check(
+    "notification: inbox is scoped to the authenticated recipient",
+    inboxIsolation.status === 200 && !inboxIsolation.json?.data?.items?.some((n) => n._id === commentNotification?._id),
+    `status=${inboxIsolation.status}`,
+  );
+  if (commentNotification?._id) {
+    const crossUserRead = await req("PATCH", `/notification/${commentNotification._id}/read`, { jar: B.jar });
+    check(
+      "notification: another user cannot mark A's notification read",
+      crossUserRead.status === 404,
+      `status=${crossUserRead.status} body=${brief(crossUserRead.json)}`,
+    );
+    const readOne = await req("PATCH", `/notification/${commentNotification._id}/read`, { jar: A.jar });
+    check("notification: recipient can mark one notification read", readOne.status === 200, `status=${readOne.status}`);
+  }
+
+  const setPostReaction = await req("PUT", `/reaction/Post/${postIds.PC}`, {
+    jar: B.jar,
+    body: { type: "Love" },
+  });
+  const repeatedPostReaction = await req("PUT", `/reaction/Post/${postIds.PC}`, {
+    jar: B.jar,
+    body: { type: "Love" },
+  });
+  const changedPostReaction = await req("PUT", `/reaction/Post/${postIds.PC}`, {
+    jar: B.jar,
+    body: { type: "Like" },
+  });
+  const postReactionSummary = await req("GET", `/reaction/Post/${postIds.PC}`, { jar: A.jar });
+  check(
+    "reaction: create/repeat/change is idempotent and keeps one reaction counted",
+    setPostReaction.status === 200 && setPostReaction.json?.data?.status === "created" &&
+      repeatedPostReaction.json?.data?.status === "unchanged" &&
+      changedPostReaction.json?.data?.status === "changed" &&
+      postReactionSummary.json?.data?.total === 1 && postReactionSummary.json?.data?.counts?.Like === 1,
+    `set=${brief(setPostReaction.json)} repeat=${brief(repeatedPostReaction.json)} change=${brief(changedPostReaction.json)} summary=${brief(postReactionSummary.json?.data)}`,
+  );
+  const reactionNotification = (await req("GET", "/notification?page=1&limit=20&unreadOnly=true", { jar: A.jar }))
+    .json?.data?.items?.find((n) => n.type === "post_reacted" && n.targetId === postIds.PC);
+  check(
+    "reaction: only newly-created non-self reaction generates a notification",
+    !!reactionNotification,
+    `notification=${brief(reactionNotification)}`,
+  );
+  const removedPostReaction = await req("DELETE", `/reaction/Post/${postIds.PC}`, { jar: B.jar });
+  const repeatedRemoveReaction = await req("DELETE", `/reaction/Post/${postIds.PC}`, { jar: B.jar });
+  const postReactionSummaryAfterRemove = await req("GET", `/reaction/Post/${postIds.PC}`, { jar: A.jar });
+  check(
+    "reaction: removal decrements once; repeated removal leaves count at zero",
+    removedPostReaction.status === 200 && removedPostReaction.json?.data?.removed === true &&
+      repeatedRemoveReaction.json?.data?.removed === false && postReactionSummaryAfterRemove.json?.data?.total === 0,
+    `remove=${brief(removedPostReaction.json)} repeat=${brief(repeatedRemoveReaction.json)} total=${postReactionSummaryAfterRemove.json?.data?.total}`,
+  );
+
   const commentList = await req("GET", `/comment/post/${postIds.PC}?page=1&limit=10`, { jar: A.jar });
   check(
     "cmt#2.1c GET /comment/post/:postId → 200 { items, total:2 }, newest first, author populated",
@@ -564,6 +634,18 @@ async function main() {
     `X-Cache=${postWithComments.xCache} commentsCount=${postWithComments.json?.data?.commentsCount}`,
   );
 
+  const setCommentReaction = await req("PUT", `/reaction/Comment/${c1Id}`, {
+    jar: B.jar,
+    body: { type: "Care" },
+  });
+  const commentReactionSummary = await req("GET", `/reaction/Comment/${c1Id}`, { jar: A.jar });
+  check(
+    "reaction: comment reaction is stored and included in summary",
+    setCommentReaction.status === 200 && setCommentReaction.json?.data?.status === "created" &&
+      commentReactionSummary.json?.data?.counts?.Care === 1 && commentReactionSummary.json?.data?.total === 1,
+    `set=${brief(setCommentReaction.json)} summary=${brief(commentReactionSummary.json?.data)}`,
+  );
+
   // ---------------------------------------------------------- comment update / 403
   section("COMMENTS — update / ownership (cmt#2.4)");
   const edited = await req("PATCH", `/comment/${c1Id}`, {
@@ -607,6 +689,12 @@ async function main() {
     "cmt#2.5c deleted reply → 404 commentNotExist",
     replyGone.status === 404 && replyGone.json?.message === "Comment not found",
     `status=${replyGone.status} body=${brief(replyGone.json)}`,
+  );
+  const deletedCommentReactionSummary = await req("GET", `/reaction/Comment/${c1Id}`, { jar: A.jar });
+  check(
+    "reaction: comment cascade cleanup removes reactions with deleted comment tree",
+    deletedCommentReactionSummary.status === 404,
+    `status=${deletedCommentReactionSummary.status} body=${brief(deletedCommentReactionSummary.json)}`,
   );
   const postAfterCascade = await req("GET", `/post/${postIds.PC}`, { jar: A.jar });
   check(
@@ -663,11 +751,11 @@ async function main() {
 
   // ---------------------------------------------------------- comment negative cases
   section("COMMENTS — pagination + params 422 (cmt#3) + cross-post parent");
-  const badCommentLimit = await req("GET", `/comment/post/${postIds.PC}?limit=500`, { jar: A.jar });
+  const largeCommentLimit = await req("GET", `/comment/post/${postIds.PC}?limit=500`, { jar: A.jar });
   check(
-    "cmt#3a GET /comment/post/:postId?limit=500 → 422",
-    badCommentLimit.status === 422 && Array.isArray(badCommentLimit.json?.errors),
-    `status=${badCommentLimit.status} body=${brief(badCommentLimit.json)}`,
+    "cmt#3a GET /comment/post/:postId?limit=500 succeeds and caps results at 50",
+    largeCommentLimit.status === 200 && (largeCommentLimit.json?.data?.items?.length ?? 0) <= 50 && largeCommentLimit.json?.data?.limit === 50 && largeCommentLimit.json?.data?.page === 1 && typeof largeCommentLimit.json?.data?.total === "number",
+    `status=${largeCommentLimit.status} data=${brief(largeCommentLimit.json?.data)}`,
   );
   const badCommentId = await req("GET", `/comment/abc/replies`, { jar: A.jar });
   check(
@@ -890,9 +978,9 @@ async function main() {
   if (refresh.json?.data?.accessToken) {
     const claims = decodeJwt(refresh.json.data.accessToken);
     check(
-      "post#2g2 refreshed accessToken carries {id} claim (known bug check)",
-      claims.id !== undefined,
-      `claims=${brief(claims)} — refreshTokenFn signs payload.sub/payload.userName but tokens carry {id,name} → broken claim propagation`,
+      "post#2g2 refreshed accessToken retains id and name claims",
+      claims.id === A.userId && typeof claims.name === "string",
+      `claims=${brief(claims)}`,
     );
     const useRefreshed = await req("GET", `/post?page=1&limit=10`, { jar: A.jar });
     check(
@@ -900,7 +988,22 @@ async function main() {
       useRefreshed.status === 200,
       `status=${useRefreshed.status} body=${brief(useRefreshed.json)}`,
     );
+    const writeWithRefreshed = await req("POST", "/post", {
+      jar: A.jar,
+      body: { content: `refreshed token write ${stamp}` },
+    });
+    check(
+      "post#2g4 refreshed token supports authenticated write routes",
+      writeWithRefreshed.status === 201 && writeWithRefreshed.json?.data?.userId === A.userId,
+      `status=${writeWithRefreshed.status} body=${brief(writeWithRefreshed.json)}`,
+    );
   }
+  const invalidRefresh = await req("POST", "/auth/refresh-token", { body: { refresh_token: "not-a-jwt" } });
+  check(
+    "auth: malformed refresh token returns 401 instead of 500",
+    invalidRefresh.status === 401,
+    `status=${invalidRefresh.status} body=${brief(invalidRefresh.json)}`,
+  );
 
   // ---------------------------------------------------------- 2FA
   section("2FA (post#2.5th bullet)");
@@ -983,7 +1086,13 @@ async function main() {
   );
 
   // FR↔P friendship via the reverse-request auto-accept (FR→P, then P→FR)
-  await req("POST", "/user/create-friend-request", { jar: FR.jar, body: { receiverId: P.userId } });
+  const frRequest = await req("POST", "/user/create-friend-request", { jar: FR.jar, body: { receiverId: P.userId } });
+  const pRequestInbox = await req("GET", "/notification?page=1&limit=20&unreadOnly=true", { jar: P.jar });
+  check(
+    "notification: incoming friend request creates recipient inbox item",
+    frRequest.status === 201 && pRequestInbox.json?.data?.items?.some((n) => n.type === "friend_request_received" && n.senderId?._id === FR.userId),
+    `request=${frRequest.status} inbox=${brief(pRequestInbox.json?.data)}`,
+  );
   const pAcceptBack = await req("POST", "/user/create-friend-request", {
     jar: P.jar,
     body: { receiverId: FR.userId },
@@ -992,6 +1101,19 @@ async function main() {
     "setup: FR↔P are friends (reverse auto-accept)",
     (pAcceptBack.json?.message ?? "").includes("now friends"),
     `body=${brief(pAcceptBack.json)}`,
+  );
+  const frAcceptedInbox = await req("GET", "/notification?page=1&limit=20&unreadOnly=true", { jar: FR.jar });
+  check(
+    "notification: reciprocal friend-request auto-accept notifies original sender",
+    frAcceptedInbox.json?.data?.items?.some((n) => n.type === "friend_request_accepted" && n.senderId?._id === P.userId),
+    `inbox=${brief(frAcceptedInbox.json?.data)}`,
+  );
+  const friendPost = await req("POST", "/post", { jar: P.jar, body: { content: `friend post ${stamp}` } });
+  const frPostInbox = await req("GET", "/notification?page=1&limit=20&unreadOnly=true", { jar: FR.jar });
+  check(
+    "notification: friend post notifies current friend",
+    friendPost.status === 201 && frPostInbox.json?.data?.items?.some((n) => n.type === "friend_post_created" && n.targetId === friendPost.json?.data?._id),
+    `post=${friendPost.status} inbox=${brief(frPostInbox.json?.data)}`,
   );
 
   const blockK = await req("POST", `/user/block-user/${K.userId}`, { jar: A.jar });

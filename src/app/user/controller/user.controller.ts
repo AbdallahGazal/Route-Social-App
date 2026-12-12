@@ -140,8 +140,8 @@ export class UserController {
     next: NextFunction,
   ) => {
     try {
-      const page = parseInt(req.query.page as string, 10) || 1;
-      const limit = parseInt(req.query.limit as string, 10) || 50;
+      const page = Number(req.query.page ?? 1);
+      const limit = Number(req.query.limit ?? 50);
       const incoming = req.query.incoming === "true";      
 
       const result = await this.userService.getFriendRequestsPaginated(
@@ -202,8 +202,8 @@ export class UserController {
 
   getFriendList = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const page = parseInt(req.query.page as string, 10) || 1;
-      const limit = parseInt(req.query.limit as string, 10) || 50;
+      const page = Number(req.query.page ?? 1);
+      const limit = Number(req.query.limit ?? 50);
 
       const result = await this.userService.getFriendsPaginated(
         req.user?.id as string,

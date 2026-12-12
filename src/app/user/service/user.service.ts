@@ -30,6 +30,8 @@ import { BlockListRepository } from "../repository/block-list.repository";
 import { ICacheProvider } from "../../../pkg/cache/cache.interface";
 import { AcceptFriendRequestDto } from "../dto/accept-friend-request.dto";
 import { TUserDoc } from "../model/user.model";
+import { NotificationService } from "../../notification/service/notification.service";
+import { NotificationTargetTypeEnum, NotificationTypeEnum } from "../../notification/enum";
 
 @injectable()
 export class UserService {
@@ -46,6 +48,8 @@ export class UserService {
     private readonly cacheProvider: ICacheProvider,
     @inject(TOKENS.CloudProvider)
     private readonly cloudProvider: ICloudProvider,
+    @inject(TOKENS.NotificationService)
+    private readonly notificationService: NotificationService,
   ) {}
   getUserById = async (userId: string) => {
     // check if user exist and is not deleted, if not throw error
@@ -203,7 +207,7 @@ export class UserService {
   };
 
   getSuggestions = async (requesterId: string, query: SuggestionQueryDto) => {
-    const { limit } = query;
+    const limit = Math.min(query.limit > 0 ? query.limit : 10, 50);
 
     // direct friends of the requester
     const friendRows = await this.friendListRepository.find({
@@ -283,7 +287,7 @@ export class UserService {
       }
     }
 
-    return { suggestions, total: suggestions.length };
+    return { suggestions, page: 1, total: suggestions.length, limit };
   };
 
   createFriendRequest = async (
@@ -342,15 +346,27 @@ export class UserService {
         receiverId,
         existingRequest._id.toString(),
       );
+      await this.sendFriendAcceptedNotification(senderId, receiverId);
       return "Friend request accepted and you are now friends.";
     }
 
     // create the friend request
 
-    await this.friendRequestRepository.create({
+    const request = await this.friendRequestRepository.create({
       senderId: senderId,
       receiverId: receiverId,
     });
+    try {
+      await this.notificationService.notify({
+        senderId,
+        recipientIds: [receiverId],
+        type: NotificationTypeEnum.FRIEND_REQUEST_RECEIVED,
+        targetId: request._id.toString(),
+        targetType: NotificationTargetTypeEnum.FRIEND_REQUEST,
+      });
+    } catch (error) {
+      console.error("[UserService] friend-request notification failed:", error);
+    }
     return "Friend request sent successfully.";
   };
 
@@ -369,6 +385,7 @@ export class UserService {
 
     // remove the friend request from the database and add each other to the friend list
     await this.addFriend(friendRequest.senderId.toString(), userId, requestId);
+    await this.sendFriendAcceptedNotification(userId, friendRequest.senderId.toString());
   };
   declineOrCancelFriendRequest = async (userId: string, requestId: string) => {
     // check if the friend request exists and is for the current user
@@ -396,7 +413,7 @@ export class UserService {
     incoming: boolean = false,
   ) => {
     const safePage = page < 1 || !page ? 1 : page;
-    const rawLimit = limit < 1 || !limit ? 50 : limit;
+    const rawLimit = limit < 0 || !Number.isFinite(limit) ? 50 : limit || 50;
     const limitToUse = Math.min(rawLimit, 50);
     const skip = (safePage - 1) * limitToUse;
 
@@ -421,6 +438,7 @@ export class UserService {
     return {
       page: safePage,
       limit: limitToUse,
+      total: totalCount,
       totalCount,
       totalPages,
       incoming,
@@ -433,7 +451,7 @@ export class UserService {
   limit: number = 50,
 ) => {
   const safePage = page < 1 || !page ? 1 : page;
-  const rawLimit = limit < 1 || !limit ? 50 : limit;
+  const rawLimit = limit < 0 || !Number.isFinite(limit) ? 50 : limit || 50;
   const limitToUse = Math.min(rawLimit, 50);
   const skip = (safePage - 1) * limitToUse;
 
@@ -464,6 +482,7 @@ export class UserService {
   return {
     page: safePage,
     limit: limitToUse,
+    total: totalCount,
     totalCount,
     totalPages,
     friends,
@@ -575,6 +594,20 @@ export class UserService {
 
     await this.cacheProvider.sAdd(`friends:${userAId}`, userBId);
     await this.cacheProvider.sAdd(`friends:${userBId}`, userAId);
+  };
+
+  private sendFriendAcceptedNotification = async (actorId: string, originalSenderId: string) => {
+    try {
+      await this.notificationService.notify({
+        senderId: actorId,
+        recipientIds: [originalSenderId],
+        type: NotificationTypeEnum.FRIEND_REQUEST_ACCEPTED,
+        targetId: actorId,
+        targetType: NotificationTargetTypeEnum.USER,
+      });
+    } catch (error) {
+      console.error("[UserService] friend-accepted notification failed:", error);
+    }
   };
 }
 

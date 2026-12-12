@@ -8,14 +8,16 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const error_1 = require("../error/error");
 const env_1 = require("../config/env");
 function authGuard(req, res, next) {
+    const token = req.cookies?.["access_token"];
+    if (!token)
+        return next(new error_1.AppError("no token provided", 403));
     try {
-        const token = req.cookies?.["access_token"];
-        if (!token)
-            throw new error_1.AppError("no token provided", 403);
-        req.user = jsonwebtoken_1.default.verify(token, env_1.env.jwt.accessSecret);
+        req.user = jsonwebtoken_1.default.verify(token, env_1.env.jwt.accessSecret, {
+            algorithms: ["HS256"],
+        });
         next();
     }
-    catch (error) {
-        next(error);
+    catch {
+        next(new error_1.AppError("invalid or expired access token", 401));
     }
 }

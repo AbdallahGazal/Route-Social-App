@@ -85,6 +85,19 @@ let CommentController = class CommentController {
             next(error);
         }
     };
+    getComment = async (req, res, next) => {
+        try {
+            const comment = await this.commentService.getSingleComment(req.params.id, req.user?.id);
+            res.status(200).json({
+                message: "Comment fetched successfully",
+                success: true,
+                data: comment,
+            });
+        }
+        catch (error) {
+            next(error);
+        }
+    };
 };
 exports.CommentController = CommentController;
 exports.CommentController = CommentController = __decorate([

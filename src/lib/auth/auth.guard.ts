@@ -6,12 +6,15 @@ import { NextFunction, Request, Response } from "express";
 
 
 export function authGuard(req: Request, res: Response, next: NextFunction) {
+  const token = req.cookies?.["access_token"];
+  if (!token) return next(new AppError("no token provided", 403));
+
   try {
-    const token = req.cookies?.["access_token"];
-    if (!token) throw new AppError("no token provided", 403);
-    req.user = jwt.verify(token, env.jwt.accessSecret) as JwtPayload;
+    req.user = jwt.verify(token, env.jwt.accessSecret, {
+      algorithms: ["HS256"],
+    }) as JwtPayload;
     next();
-  } catch (error) {
-    next(error);
+  } catch {
+    next(new AppError("invalid or expired access token", 401));
   }
 }
